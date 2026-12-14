@@ -45,9 +45,9 @@ class AudioController {
 
     init() {
         delegate.ac = self
+        // The session is activated in setupPlayer(), and only when enabled: activating it stops whatever else the
+        // phone is playing.
         let audioSession = AVAudioSession.sharedInstance()
-        try? audioSession.setCategory(.playback, mode: .default)
-        try? audioSession.setActive(true, options: [])
         
         self.obs = audioSession.observe(\.outputVolume, options: [.old]) { (av, change) in
             guard self.volumeSetInProgress == false else {
@@ -114,14 +114,16 @@ class AudioController {
 
     @objc func setupPlayer() {
         do {
-            let audioSession = AVAudioSession.sharedInstance()
-            try? audioSession.setCategory(.playback, mode: .default)
-            try? audioSession.setActive(true, options: [])
-
+            // Disabled is the setting that promises not to stop the phone's music, so leave the session alone:
+            // a .playback session interrupts other apps' audio as soon as it's activated.
             if self.disabled {
                 DLog("AudioController setupPlayer(): disabled")
                 return
             }
+            let audioSession = AVAudioSession.sharedInstance()
+            try? audioSession.setCategory(.playback, mode: .default)
+            try? audioSession.setActive(true, options: [])
+
             DLog("AudioController setupPlayer(): enabled, starting...")
             let timeTilStopPlaying = TimeInterval(60 * 60)
             if UIApplication.shared.applicationState == .background {
@@ -163,6 +165,8 @@ class AudioController {
         self.pauseTarget = nil
         
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        // Let the music we interrupted carry on.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     
     func setupNowPlaying() {
