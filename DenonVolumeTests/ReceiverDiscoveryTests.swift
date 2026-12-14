@@ -70,6 +70,21 @@ final class ReceiverDiscoveryTests: XCTestCase {
         XCTAssertFalse(try Receiver.fromDeviceDescription(self.description(manufacturer: "Sonos, Inc.")).worksWithCrankIt)
     }
 
+    func testTheSameReceiverFoundTwiceIsListedOnce() throws {
+        var receivers = [Receiver]()
+        var asRenderer = try Receiver.fromDeviceDescription(self.description(manufacturer: "Denon"))
+        asRenderer.ipAddress = "192.168.1.20"
+        var asHEOSDevice = try Receiver.fromDeviceDescription(self.description(manufacturer: "Denon", friendlyName: "Denon AVR-X3600H"))
+        asHEOSDevice.ipAddress = "192.168.1.20"
+        var other = asRenderer
+        other.ipAddress = "192.168.1.21"
+
+        [asRenderer, asHEOSDevice, other].forEach { receivers.addIfNew($0) }
+
+        XCTAssertEqual(receivers.map { $0.ipAddress }, ["192.168.1.20", "192.168.1.21"])
+        XCTAssertEqual(receivers.first?.device.friendlyName, "Living Room", "the first one found stays")
+    }
+
     func testSavedReceiversStillDecode() throws {
         // What the app stores in UserDefaults after discovery; must survive dependency updates.
         let saved = Data(#"[{"ipAddress":"192.168.1.20","device":{"friendlyName":"Living Room","manufacturer":"Denon","modelNumber":"X3300W"}}]"#.utf8)

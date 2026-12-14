@@ -231,6 +231,105 @@ final class DenonControllerTests: XCTestCase {
         XCTAssertEqual(self.transports.count, 1)
     }
 
+    func testPowerButtonWorksOnAReceiverWithoutZone2() {
+        // Z2? goes unanswered, so zone 2's power stays unknown: that used to make every power toggle fail.
+        self.receiver.update { $0.ignoredCommands = ["Z2?", "Z2MU?"] }
+        self.connectAndLoad()
+        XCTAssertNil(self.dc.zone2Power)
+        let turnedOff = Locked([DenonController.InitialState?]())
+
+        self.dc.togglePowerState(isZone2: false) { state in turnedOff.mutate { $0.append(state) } }
+
+        self.waitUntil("toggled", timeout: 3) { !turnedOff.wrapped.isEmpty }
+        XCTAssertEqual(turnedOff.wrapped.first??.poweredOn, false)
+        XCTAssertEqual(self.receiver.snapshot.mainPower, false)
+        XCTAssertEqual(self.dc.lastPower, false)
+    }
+
+    func testSystemPowerOnDoesNotMeanTheMainZoneIsOn() {
+        self.connectAndLoad()
+        self.receiver.update {
+            $0.mainPower = false
+            $0.zone2Power = false
+        }
+        self.transports[0].deliver("PWSTANDBY\r") // everything off with the remote
+        self.waitUntil("off") { self.dc.lastPower == false && self.dc.zone2Power == false }
+
+        // Then only zone 2 on: the receiver says PWON, and Z2ON.
+        self.receiver.update { $0.zone2Power = true }
+        self.transports[0].deliver("PWON\rZ2ON\r")
+
+        self.waitUntil("asked which zones are on", timeout: 3) { self.transports[0].sent.last == "Z2?" }
+        self.spin(0.1)
+        XCTAssertEqual(self.dc.zone2Power, true)
+        XCTAssertEqual(self.dc.lastPower, false, "PWON used to mark the main zone on")
+    }
+
+    func testVolumeSettingsAcceptADecimalCommaAndStayInRange() {
+        XCTAssertEqual(DenonController.volumeSetting(from: "45"), 45)
+        XCTAssertEqual(DenonController.volumeSetting(from: "45,5"), 45.5, "the decimal keypad's separator in many locales")
+        XCTAssertEqual(DenonController.volumeSetting(from: " 45.5 "), 45.5)
+        XCTAssertEqual(DenonController.volumeSetting(from: "45.3"), 45.5, "rounded to the receiver's 0.5 steps")
+        XCTAssertEqual(DenonController.volumeSetting(from: "0"), 0)
+        XCTAssertEqual(DenonController.volumeSetting(from: "98"), 98)
+        XCTAssertNil(DenonController.volumeSetting(from: "98.5"))
+        XCTAssertNil(DenonController.volumeSetting(from: "-1"))
+        XCTAssertNil(DenonController.volumeSetting(from: "loud"))
+        XCTAssertNil(DenonController.volumeSetting(from: ""))
+        XCTAssertNil(DenonController.volumeSetting(from: nil))
+    }
+
+    func testHardwareButtonVolumeIsPerZoneAndStaysInTheSliderRange() {
+        self.connectAndLoad() // main zone 45, zone 2 40
+        self.dc.minimumVolume = 30
+        self.dc.maxAllowedSafeVolume = 80
+        defer {
+            UserDefaults.standard.removeObject(forKey: "dc.minimumVolume")
+            UserDefaults.standard.removeObject(forKey: "dc.maximumVolume")
+        }
+
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false)!, 0.3, accuracy: 0.0001)
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: true)!, 0.2, accuracy: 0.0001, "zone 2's own volume, not the main zone's")
+
+        // Above the limit (a preset can go there) or below the minimum: the phone's slider only goes from 0 to 1.
+        self.dc.lastVolume = 90
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false), 1)
+        self.dc.lastVolume = 20
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false), 0)
+    }
+
+    func testSwipingWhileMutedDoesNotQueueAMuteReadPerStep() {
+        self.connectAndLoad()
+        self.receiver.update { $0.mainMute = true }
+        self.transports[0].deliver("MUON\r")
+        self.waitUntil("muted") { self.dc.lastMute == true }
+        let readsBefore = self.transports[0].sent.filter { $0 == "MU?" }.count
+        var rejected = 0
+
+        (0..<40).forEach { step in // a swipe
+            self.dc.setVolume(46 + Double(step) * 0.5, isZone2: false) { _, error in
+                if case .some(.cannotChangeVolumeWhileMuted) = error { rejected += 1 }
+            }
+        }
+
+        self.waitUntil("all rejected") { rejected == 40 }
+        self.spin(0.2)
+        XCTAssertLessThanOrEqual(self.transports[0].sent.filter { $0 == "MU?" }.count - readsBefore, 1, "used to be one MU? and one Z2MU? per step")
+        XCTAssertEqual(self.receiver.snapshot.mainVolume, 45)
+    }
+
+    func testReceiverWithoutZone2IsNotAskedForZone2Mute() {
+        // Every Z2MU? would wait out the command timeout, after each mute toggle too.
+        self.receiver.update { $0.ignoredCommands = ["Z2?", "Z2MU?"] }
+        self.connectAndLoad()
+        var done = false
+
+        self.dc.readMuteState { _ in done = true }
+
+        self.waitUntil("read") { done }
+        XCTAssertFalse(self.transports[0].sent.contains("Z2MU?"))
+    }
+
     func testMainZonePowerEventsUpdateTheState() {
         self.connectAndLoad()
 

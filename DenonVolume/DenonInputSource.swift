@@ -40,7 +40,13 @@ struct InputSourceSetting : DenonSetting {
     var displayShort: String
     var isHidden: Bool {
         // these don't have z2 appended because if you hide them, they should be hidden for both main and zone 2
-        get { UserDefaults.standard.bool(forKey: "\(self.input.rawValue).\(self.userDefaultsSuffixHidden)") }
+        get {
+            let key = "\(self.input.rawValue).\(self.userDefaultsSuffixHidden)"
+            guard UserDefaults.standard.object(forKey: key) != nil else {
+                return self.input == .spotify // starts hidden, until the user shows it
+            }
+            return UserDefaults.standard.bool(forKey: key)
+        }
         set { UserDefaults.standard.set(newValue, forKey: "\(self.input.rawValue).\(self.userDefaultsSuffixHidden)") }
     }
     private let userDefaultsSuffixShort = "inputSourceNameShort"
@@ -137,7 +143,6 @@ struct InputSourceSetting : DenonSetting {
             self.code = isZone2 ? "Z2SPOTIFY" : "SISPOTIFY"
             self.displayLong = "Spotify"
             self.displayShort = "SPO"
-            self.isHidden = true
         case .unknown:
             self.code = "UNK"
             self.displayLong = "Unknown"

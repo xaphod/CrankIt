@@ -139,6 +139,25 @@ final class DenonConnectionTests: XCTestCase {
         XCTAssertEqual(outcome.result?.response, "MUON")
     }
 
+    func testLongLineArrivingInPiecesIsKept() {
+        // A HEOS answer listing many players is one long JSON line, split across TCP segments.
+        self.transport.isResponsive = false
+        self.start(dialect: .heos)
+        let outcome = self.send("heos://player/get_players", matching: nil)
+        let players = (0..<60).map { #"{"name": "Speaker \#($0)", "pid": \#($0), "model": "HEOS 1", "ip": "192.168.1.\#($0)"}"# }
+        let line = #"{"heos": {"command": "player/get_players", "result": "success", "message": ""}, "payload": ["# + players.joined(separator: ", ") + "]}"
+        XCTAssertGreaterThan(line.utf8.count, 4096)
+
+        let bytes = Array(line.utf8)
+        stride(from: 0, to: bytes.count, by: 1400).forEach { start in
+            self.transport.deliver(String(decoding: bytes[start..<min(start + 1400, bytes.count)], as: UTF8.self))
+        }
+        self.transport.deliver("\r\n")
+
+        self.waitUntil("answered") { outcome.result != nil }
+        XCTAssertEqual(outcome.result?.response, line)
+    }
+
     func testLineEndingsAndBlankLinesAreTrimmed() {
         self.transport.isResponsive = false
         self.start()
@@ -271,6 +290,7 @@ final class DenonConnectionTests: XCTestCase {
         // Covers NWConnection's .waiting too: the transport reports it as a failure, it doesn't sit there forever.
         self.transport.connectsAutomatically = false
         self.start(waitForReady: false)
+        self.waitUntil("transport started") { self.transport.isStarted } // until then the fake has no queue to report on
         self.transport.fail(POSIXError(.ECONNREFUSED))
 
         self.waitUntil("closed") { !self.closeReasons.isEmpty }

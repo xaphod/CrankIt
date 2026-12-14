@@ -59,6 +59,18 @@ class DenonController {
         set { UserDefaults.standard.set(newValue, forKey: "dc.minimumVolume")}
     }
 
+    /// A volume typed into the settings: 0...98, in steps of 0.5. Accepts a decimal comma, which is what the
+    /// decimal keypad offers in many locales.
+    static func volumeSetting(from text: String?) -> Double? {
+        guard let text = text?.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."),
+              let value = Double(text)?.round(nearest: 0.5),
+              (0...98).contains(value)
+        else {
+            return nil
+        }
+        return value
+    }
+
     var lastEQ: MultiEQSetting?
     var lastPower: Bool? {
         didSet {
@@ -72,13 +84,15 @@ class DenonController {
         }
     }
     var lastVolume: Double?
-    var lastVolumeBetween0and1: Double? {
-        guard let lastVolume = self.lastVolume else { return nil }
-        guard lastVolume <= self.volumeMax, self.volumeMax > 0 else {
-            assert(false)
+    /// A zone's volume where the phone's volume slider would show it: the minimum volume is 0, the limit 1.
+    /// Clamped, since the phone's slider can't go beyond either end, while the receiver can (a preset above the
+    /// limit, listening below the minimum).
+    func volumeBetween0and1(isZone2: Bool) -> Double? {
+        guard let volume = isZone2 ? self.zone2Volume : self.lastVolume, self.maxAllowedSafeVolume > self.minimumVolume else {
             return nil
         }
-        return (lastVolume - minimumVolume) / (maxAllowedSafeVolume - minimumVolume)
+        let value = (volume - self.minimumVolume) / (self.maxAllowedSafeVolume - self.minimumVolume)
+        return min(1, max(0, value))
     }
     var lastMute: Bool?
     var lastSource: InputSourceSetting? {
@@ -133,6 +147,10 @@ class DenonController {
         }
     }
     var zone2Mute: Bool?
+    /// Whether the receiver has said anything about zone 2. Receivers without one ignore zone 2 queries, and each
+    /// would wait out the command timeout. Main thread only.
+    private(set) var hasZone2 = false
+    private var isRereadingMuteState = false
 
     init(receiver: Receiver, port: UInt16 = 23, heosPort: UInt16 = 1255, timing: DenonConnection.Timing = .init(), transportFactory: TransportFactory? = nil) {
         DLog("DC INIT: ipAddress = \(receiver.ipAddress!)")
@@ -521,12 +539,12 @@ class DenonController {
             return
         }
 
-        guard let z1PowerState = self.lastPower, let z2PowerState = self.zone2Power else {
+        // Only the zone being toggled: a receiver without zone 2 never tells us zone 2's power.
+        guard let powerState = isZone2 ? self.zone2Power : self.lastPower else {
             self.readPowerAndZ2State()
             completionBlock?(nil)
             return
         }
-        let powerState = isZone2 ? z2PowerState : z1PowerState
 
         // Turning OFF
         if powerState {
@@ -579,6 +597,10 @@ class DenonController {
                 return
             }
 
+            guard self.hasZone2 else {
+                completionBlock?(nil)
+                return
+            }
             self.issueCommand("Z2MU?", responseLineRegex: nil, timeoutBlock: {
                 completionBlock?(nil)
             }) { _, _ in
@@ -660,7 +682,13 @@ class DenonController {
 
         let muteBool = isZone2 ? self.zone2Mute : self.lastMute
         if muteBool == true {
-            self.readMuteState()
+            // Maybe it was unmuted from the remote. Every step of a swipe ends up here, so one read at a time.
+            if !self.isRereadingMuteState {
+                self.isRereadingMuteState = true
+                self.readMuteState { [weak self] _ in
+                    self?.isRereadingMuteState = false
+                }
+            }
             completionBlock?(nil, .cannotChangeVolumeWhileMuted)
             return
         }
@@ -777,9 +805,12 @@ class DenonController {
             return true
         }
         if line.hasPrefix("PWON") {
-            DispatchQueue.main.async {
-                self.lastPower = true
-                self.hvc?.powerStateDidUpdate()
+            // The system came out of standby, but maybe only zone 2 did. Ask which zones are on, after the second
+            // the protocol asks for after a power on.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.readPowerAndZ2State { [weak self] (_, _) in
+                    self?.hvc?.powerStateDidUpdate()
+                }
             }
             return true
         }
@@ -798,6 +829,9 @@ class DenonController {
         }
 
         if line.hasPrefix("Z2") {
+            DispatchQueue.main.async {
+                self.hasZone2 = true
+            }
             // Zone 2 things we handle here:
             // Z2ON, Z2OFF (power)
             // Z2NET (source)

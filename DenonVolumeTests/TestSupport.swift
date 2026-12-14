@@ -54,8 +54,16 @@ final class FakeReceiver {
         var received = [String]()
         // HEOS
         var heosPid = -1320513458
+        /// Every player in the HEOS system, as get_players lists them. The first is this receiver.
+        var heosPlayers = [(name: "Denon AVR-X3600H", pid: -1320513458, ip: "192.168.1.218")]
+        /// get_players fails this many more times, as while the HEOS module starts up.
+        var heosGetPlayersFailures = 0
         var heosPlayState = "play"
         var heosSong = "Didn't Cha Know"
+        var heosArtist: String? = "Erykah Badu"
+        var heosStation: String?
+        /// false: like a radio station that can only play and stop.
+        var heosCanPause = true
     }
 
     private let state = Locked(State())
@@ -104,6 +112,12 @@ final class FakeReceiver {
         case "MUON", "MUOFF":
             state.mainMute = command == "MUON"
             return [command]
+        case "ZMON", "ZMOFF":
+            state.mainPower = command == "ZMON"
+            return [command]
+        case "Z2ON", "Z2OFF":
+            state.zone2Power = command == "Z2ON"
+            return [command]
         default:
             if command.hasPrefix("MV"), let volume = parseVolume(command.dropFirst(2)) {
                 state.mainVolume = volume
@@ -127,13 +141,27 @@ final class FakeReceiver {
         case "heos://system/heart_beat":
             return [heos("system/heart_beat", "")]
         case "heos://player/get_players":
-            return [heos("player/get_players", "", payload: #"[{"name": "Denon AVR-X3600H", "pid": \#(pid), "model": "Denon AVR-X3600H", "version": "3.34.410", "ip": "192.168.1.218", "network": "wifi", "lineout": 0}]"#)]
+            if state.heosGetPlayersFailures > 0 {
+                state.heosGetPlayersFailures -= 1
+                return [#"{"heos": {"command": "player/get_players", "result": "fail", "message": "eid=13&text=Processing previous command"}}"#]
+            }
+            let players = state.heosPlayers.map { #"{"name": "\#($0.name)", "pid": \#($0.pid), "model": "HEOS", "version": "3.34.410", "ip": "\#($0.ip)", "network": "wifi", "lineout": 0}"# }
+            return [heos("player/get_players", "", payload: "[" + players.joined(separator: ", ") + "]")]
         case "heos://player/get_now_playing_media?pid=\(pid)":
-            return [heos("player/get_now_playing_media", "pid=\(pid)", payload: #"{"type": "station", "song": "\#(state.heosSong)", "album": "Mama's Gun", "artist": "Erykah Badu", "image_url": "", "mid": "1", "qid": 1, "sid": 4}"#)]
+            let artist = state.heosArtist.map { #""artist": "\#($0)", "# } ?? ""
+            let station = state.heosStation.map { #""station": "\#($0)", "# } ?? ""
+            return [heos("player/get_now_playing_media", "pid=\(pid)", payload: #"{"type": "station", "song": "\#(state.heosSong)", "album": "Mama's Gun", \#(artist)\#(station)"image_url": "", "mid": "1", "qid": 1, "sid": 4}"#)]
         case "heos://system/register_for_change_events?enable=on":
             return [heos("system/register_for_change_events", "enable=on")]
         case "heos://player/get_play_state?pid=\(pid)":
             return [heos("player/get_play_state", "pid=\(pid)&state=\(state.heosPlayState)")]
+        case "heos://player/set_play_state?pid=\(pid)&state=play", "heos://player/set_play_state?pid=\(pid)&state=pause", "heos://player/set_play_state?pid=\(pid)&state=stop":
+            let newState = String(command.split(separator: "=").last ?? "")
+            if newState == "pause" && !state.heosCanPause {
+                return [#"{"heos": {"command": "player/set_play_state", "result": "fail", "message": "eid=15&text=Option not supported&pid=\#(pid)&state=pause"}}"#]
+            }
+            state.heosPlayState = newState
+            return [heos("player/set_play_state", "pid=\(pid)&state=\(newState)")]
         default:
             return []
         }

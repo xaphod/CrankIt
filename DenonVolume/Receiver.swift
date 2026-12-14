@@ -34,3 +34,12 @@ struct Receiver : Codable {
     }
     let device: Device
 }
+
+extension Array where Element == Receiver {
+    /// Adds `receiver` unless the list already has one at its address. A receiver advertises several UPnP
+    /// devices that all say Denon or Marantz, so discovery can find the same one more than once.
+    mutating func addIfNew(_ receiver: Receiver) {
+        guard !self.contains(where: { $0.ipAddress == receiver.ipAddress }) else { return }
+        self.append(receiver)
+    }
+}
