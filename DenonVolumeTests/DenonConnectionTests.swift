@@ -271,6 +271,7 @@ final class DenonConnectionTests: XCTestCase {
         // Covers NWConnection's .waiting too: the transport reports it as a failure, it doesn't sit there forever.
         self.transport.connectsAutomatically = false
         self.start(waitForReady: false)
+        self.waitUntil("transport started") { self.transport.isStarted } // until then the fake has no queue to report on
         self.transport.fail(POSIXError(.ECONNREFUSED))
 
         self.waitUntil("closed") { !self.closeReasons.isEmpty }
