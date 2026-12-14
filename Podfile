@@ -11,6 +11,10 @@ target 'DenonVolume' do
   # GOOG
   pod 'Firebase'
   pod 'Firebase/Crashlytics'
+
+  target 'DenonVolumeTests' do
+    inherit! :search_paths
+  end
 end
 
 post_install do |installer|

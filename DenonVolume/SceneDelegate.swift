@@ -13,6 +13,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if AppDelegate.isRunningUnitTests {
+            // The unit tests run inside the app: don't start discovery or the review prompt under them.
+            self.window?.rootViewController = UIViewController()
+            return
+        }
+
         let opens = UserDefaults.standard.integer(forKey: "appDelegate.appOpens") + 1
         UserDefaults.standard.set(opens, forKey: "appDelegate.appOpens")
         if opens == 15, let windowScene = scene as? UIWindowScene {

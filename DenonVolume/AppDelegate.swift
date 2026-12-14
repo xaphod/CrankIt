@@ -24,12 +24,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     // The window and its life cycle belong to SceneDelegate: the iOS 27 SDK requires the scene life cycle.
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        if AppDelegate.isRunningUnitTests {
+            return true // the unit tests run inside the app: no Firebase or review prompt under them
+        }
+
         FirebaseApp.configure()
         return true
     }
 }
 
 extension AppDelegate {
+    static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     static var shared: AppDelegate {
         return UIApplication.shared.delegate as! AppDelegate
     }

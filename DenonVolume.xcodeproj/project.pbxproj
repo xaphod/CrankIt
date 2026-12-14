@@ -28,10 +28,25 @@
 		22E08FBE245C94DD00586946 /* RootViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E08FBD245C94DD00586946 /* RootViewController.swift */; };
 		22E08FC0245C985500586946 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E08FBF245C985500586946 /* Colors.swift */; };
 		22E1C6EA2466203B00A16377 /* sweep.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 22E1C6E92466203B00A16377 /* sweep.mp3 */; };
+		2C4C6C1746505C42FBD4F984 /* DenonConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */; };
 		46B7283CC605E1D85E3E4756 /* DenonConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC72959290C431AA7B8B2EE /* DenonConnection.swift */; };
+		74F8785A05D45ABBAEE80F00 /* Pods_DenonVolumeTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C8900A02AF10E683FE698242 /* Pods_DenonVolumeTests.framework */; };
+		8624901DAD938FCEDF4F3648 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E50A1766A315879EE350781 /* TestSupport.swift */; };
+		8892A89C3C9B42E243568548 /* NetworkTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FB2FF45002E6AD250B5D843 /* NetworkTransportTests.swift */; };
 		A9F7A216D3771DDED4A9D77D /* DenonTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8085E2D14F074A4850F8288B /* DenonTransport.swift */; };
+		B1C89E6B74B7C32C963BA38C /* DenonControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBE6C1D2C651ADD979C8E4 /* DenonControllerTests.swift */; };
 		F47874CF24719EC4A6D937EE /* Pods_DenonVolume.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CE931E8A3A330B68384437BE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2292CC96245996FB0063D7AD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2292CC9D245996FC0063D7AD;
+			remoteInfo = DenonVolume;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		094FFBA25CB86F6EA79E246D /* Pods-DenonVolume.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolume.debug.xcconfig"; path = "Target Support Files/Pods-DenonVolume/Pods-DenonVolume.debug.xcconfig"; sourceTree = "<group>"; };
@@ -59,9 +74,17 @@
 		22E08FBF245C985500586946 /* Colors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
 		22E1C6E92466203B00A16377 /* sweep.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = sweep.mp3; sourceTree = "<group>"; };
 		39DEE90AC1043CA378F26FFF /* SceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		3E50A1766A315879EE350781 /* TestSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
+		4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonConnectionTests.swift; sourceTree = "<group>"; };
+		6FB2FF45002E6AD250B5D843 /* NetworkTransportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkTransportTests.swift; sourceTree = "<group>"; };
 		8085E2D14F074A4850F8288B /* DenonTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonTransport.swift; sourceTree = "<group>"; };
+		9C8300E1C37560069E9E41FB /* Pods-DenonVolumeTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolumeTests.release.xcconfig"; path = "Target Support Files/Pods-DenonVolumeTests/Pods-DenonVolumeTests.release.xcconfig"; sourceTree = "<group>"; };
+		A94D4632C973F4382DA66056 /* Pods-DenonVolumeTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolumeTests.debug.xcconfig"; path = "Target Support Files/Pods-DenonVolumeTests/Pods-DenonVolumeTests.debug.xcconfig"; sourceTree = "<group>"; };
 		BFC72959290C431AA7B8B2EE /* DenonConnection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonConnection.swift; sourceTree = "<group>"; };
+		C46587C5B889F5FED1F98FD8 /* DenonVolumeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DenonVolumeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C8900A02AF10E683FE698242 /* Pods_DenonVolumeTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_DenonVolumeTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_DenonVolume.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		DDBBE6C1D2C651ADD979C8E4 /* DenonControllerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonControllerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -74,6 +97,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B3894FC0A06EA48BD9DCC978 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				74F8785A05D45ABBAEE80F00 /* Pods_DenonVolumeTests.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -82,6 +113,7 @@
 			children = (
 				22D715D52C41F47900B9B358 /* PrivacyInfo.xcprivacy */,
 				2292CCA0245996FC0063D7AD /* DenonVolume */,
+				86887CFF133050E2B87CDD1F /* DenonVolumeTests */,
 				2292CC9F245996FC0063D7AD /* Products */,
 				67686B16FFA7669BB44B8085 /* Pods */,
 				743EC85BDC62CF6C9751B856 /* Frameworks */,
@@ -92,6 +124,7 @@
 			isa = PBXGroup;
 			children = (
 				2292CC9E245996FC0063D7AD /* DenonVolume.app */,
+				C46587C5B889F5FED1F98FD8 /* DenonVolumeTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +164,8 @@
 			children = (
 				094FFBA25CB86F6EA79E246D /* Pods-DenonVolume.debug.xcconfig */,
 				1C1384069BA28A49C17622EC /* Pods-DenonVolume.release.xcconfig */,
+				9C8300E1C37560069E9E41FB /* Pods-DenonVolumeTests.release.xcconfig */,
+				A94D4632C973F4382DA66056 /* Pods-DenonVolumeTests.debug.xcconfig */,
 			);
 			path = Pods;
 			sourceTree = "<group>";
@@ -139,8 +174,21 @@
 			isa = PBXGroup;
 			children = (
 				CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */,
+				C8900A02AF10E683FE698242 /* Pods_DenonVolumeTests.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		86887CFF133050E2B87CDD1F /* DenonVolumeTests */ = {
+			isa = PBXGroup;
+			children = (
+				3E50A1766A315879EE350781 /* TestSupport.swift */,
+				4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */,
+				DDBBE6C1D2C651ADD979C8E4 /* DenonControllerTests.swift */,
+				6FB2FF45002E6AD250B5D843 /* NetworkTransportTests.swift */,
+			);
+			name = DenonVolumeTests;
+			path = DenonVolumeTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -168,6 +216,25 @@
 			productName = DenonVolume;
 			productReference = 2292CC9E245996FC0063D7AD /* DenonVolume.app */;
 			productType = "com.apple.product-type.application";
+		};
+		37F3ACAE54EC62BBB1E53EBC /* DenonVolumeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5DC131605AB73CAF644B0E38 /* Build configuration list for PBXNativeTarget "DenonVolumeTests" */;
+			buildPhases = (
+				A7378A16223E58EB6AC1C05C /* [CP] Check Pods Manifest.lock */,
+				C8DD28076B4AE026C410995C /* Sources */,
+				B3894FC0A06EA48BD9DCC978 /* Frameworks */,
+				4B12FB14DD76AAF01F2EC786 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F5960940CD80D85A4993F8A8 /* PBXTargetDependency */,
+			);
+			name = DenonVolumeTests;
+			productName = DenonVolumeTests;
+			productReference = C46587C5B889F5FED1F98FD8 /* DenonVolumeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -201,6 +268,7 @@
 			projectRoot = "";
 			targets = (
 				2292CC9D245996FC0063D7AD /* DenonVolume */,
+				37F3ACAE54EC62BBB1E53EBC /* DenonVolumeTests */,
 			);
 		};
 /* End PBXProject section */
@@ -216,6 +284,13 @@
 				22C77D702460F4BD00EA3F2C /* silence-1min.mp3 in Resources */,
 				2292CCAB245996FE0063D7AD /* Assets.xcassets in Resources */,
 				2292CCA9245996FC0063D7AD /* Main.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B12FB14DD76AAF01F2EC786 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -281,6 +356,28 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
+		A7378A16223E58EB6AC1C05C /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-DenonVolumeTests-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -307,7 +404,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C8DD28076B4AE026C410995C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8624901DAD938FCEDF4F3648 /* TestSupport.swift in Sources */,
+				2C4C6C1746505C42FBD4F984 /* DenonConnectionTests.swift in Sources */,
+				B1C89E6B74B7C32C963BA38C /* DenonControllerTests.swift in Sources */,
+				8892A89C3C9B42E243568548 /* NetworkTransportTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F5960940CD80D85A4993F8A8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = DenonVolume;
+			target = 2292CC9D245996FC0063D7AD /* DenonVolume */;
+			targetProxy = CE931E8A3A330B68384437BE /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		2292CCA7245996FC0063D7AD /* Main.storyboard */ = {
@@ -481,6 +598,55 @@
 			};
 			name = Release;
 		};
+		5F1AE9C9547324B6410AD295 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9C8300E1C37560069E9E41FB /* Pods-DenonVolumeTests.release.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = V8U8V7848Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.solodigitalis.DenonVolumeTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DenonVolume.app/DenonVolume";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		7E280CA774264B0794ED6E6A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A94D4632C973F4382DA66056 /* Pods-DenonVolumeTests.debug.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = V8U8V7848Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.solodigitalis.DenonVolumeTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DenonVolume.app/DenonVolume";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -498,6 +664,15 @@
 			buildConfigurations = (
 				2292CCB3245996FE0063D7AD /* Debug */,
 				2292CCB4245996FE0063D7AD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5DC131605AB73CAF644B0E38 /* Build configuration list for PBXNativeTarget "DenonVolumeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5F1AE9C9547324B6410AD295 /* Release */,
+				7E280CA774264B0794ED6E6A /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
