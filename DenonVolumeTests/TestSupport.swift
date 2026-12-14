@@ -61,6 +61,8 @@ final class FakeReceiver {
         var heosPlayState = "play"
         var heosSong = "Didn't Cha Know"
         var heosArtist: String? = "Erykah Badu"
+        /// false: like a radio station that can only play and stop.
+        var heosCanPause = true
     }
 
     private let state = Locked(State())
@@ -145,6 +147,13 @@ final class FakeReceiver {
             return [heos("system/register_for_change_events", "enable=on")]
         case "heos://player/get_play_state?pid=\(pid)":
             return [heos("player/get_play_state", "pid=\(pid)&state=\(state.heosPlayState)")]
+        case "heos://player/set_play_state?pid=\(pid)&state=play", "heos://player/set_play_state?pid=\(pid)&state=pause", "heos://player/set_play_state?pid=\(pid)&state=stop":
+            let newState = String(command.split(separator: "=").last ?? "")
+            if newState == "pause" && !state.heosCanPause {
+                return [#"{"heos": {"command": "player/set_play_state", "result": "fail", "message": "eid=15&text=Option not supported&pid=\#(pid)&state=pause"}}"#]
+            }
+            state.heosPlayState = newState
+            return [heos("player/set_play_state", "pid=\(pid)&state=\(newState)")]
         default:
             return []
         }

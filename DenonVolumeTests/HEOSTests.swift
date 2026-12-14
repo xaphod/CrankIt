@@ -155,6 +155,32 @@ final class HEOSTests: XCTestCase {
         self.waitUntil("paused") { self.dc.heosHandler.playState == .pause }
     }
 
+    func testPauseTakesThePlayStateFromTheAnswer() {
+        self.dc.connect()
+        self.waitForHEOSRegistered(transportCount: 1)
+        self.waitUntil("playing") { self.dc.heosHandler.playState == .play }
+
+        self.dc.heosHandler.setPause(connection: self.dc.heosConnection!)
+
+        self.waitUntil("paused") { self.dc.heosHandler.playState == .pause }
+        XCTAssertEqual(self.heosTransports[0].sent.last, "heos://player/set_play_state?pid=-1320513458&state=pause")
+    }
+
+    func testStationThatCantPauseIsStoppedInstead() {
+        self.receiver.update { $0.heosCanPause = false }
+        self.dc.connect()
+        self.waitForHEOSRegistered(transportCount: 1)
+        self.waitUntil("playing") { self.dc.heosHandler.playState == .play }
+
+        self.dc.heosHandler.setPause(connection: self.dc.heosConnection!)
+
+        self.waitUntil("stopped") { self.dc.heosHandler.playState == .stop }
+        XCTAssertEqual(Array(self.heosTransports[0].sent.suffix(2)), [
+            "heos://player/set_play_state?pid=-1320513458&state=pause",
+            "heos://player/set_play_state?pid=-1320513458&state=stop",
+        ])
+    }
+
     func testOddMessagesDontCrashAndPlayersChangedReadsThePlayersAgain() {
         self.dc.connect()
         self.waitForHEOSRegistered(transportCount: 1)

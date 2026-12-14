@@ -107,22 +107,37 @@ class DenonHEOSHandler {
 
     func playPrevious(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        connection.send("heos://player/play_previous?pid=\(pid)", matching: nil)
+        connection.send("heos://player/play_previous?pid=\(pid)", matching: DenonHEOSHandler.responsePattern("player/play_previous"))
     }
 
     func playNext(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        connection.send("heos://player/play_next?pid=\(pid)", matching: nil)
+        connection.send("heos://player/play_next?pid=\(pid)", matching: DenonHEOSHandler.responsePattern("player/play_next"))
     }
 
     func setPlay(connection: DenonConnection) {
-        guard let pid = self.pid else { return }
-        connection.send("heos://player/set_play_state?pid=\(pid)&state=play", matching: nil)
+        self.setPlayState(.play, connection: connection)
     }
 
+    /// Radio stations from some services (TuneIn, iHeartRadio, SiriusXM) can't pause, only stop (spec 2.1.3).
     func setPause(connection: DenonConnection) {
+        self.setPlayState(.pause, connection: connection) { [weak self, weak connection] succeeded in
+            guard !succeeded, let self = self, let connection = connection else { return }
+            DLog("HEOSHandler: pause refused, stopping instead")
+            self.setPlayState(.stop, connection: connection)
+        }
+    }
+
+    /// The answer, like the player_state_changed event, updates playState (see handle(_:)). `completion` gets
+    /// whether the receiver accepted it; it isn't called when there was no answer.
+    private func setPlayState(_ state: PlayState, connection: DenonConnection, completion: ((Bool) -> Void)? = nil) {
         guard let pid = self.pid else { return }
-        connection.send("heos://player/set_play_state?pid=\(pid)&state=pause", matching: nil)
+        connection.send("heos://player/set_play_state?pid=\(pid)&state=\(state.rawValue)", matching: DenonHEOSHandler.responsePattern("player/set_play_state")) { result in
+            guard case .response(let line) = result, let data = line.data(using: .utf8), let root = try? JSONDecoder.init().decode(HEOSRoot.self, from: data) else {
+                return
+            }
+            completion?(root.heos.isSuccess)
+        }
     }
 
     // NOT ON MAIN THREAD: runs on the connection's queue
@@ -180,7 +195,7 @@ class DenonHEOSHandler {
                 self.getNowPlayingMedia(connection: connection)
             }
 
-        case "event/player_state_changed", "player/get_play_state":
+        case "event/player_state_changed", "player/get_play_state", "player/set_play_state":
             /*
              ("{\"heos\": {\"command\": \"event/player_state_changed\", \"message\": \"pid=-1320513458&state=pause\"}}\r\n")
              */
