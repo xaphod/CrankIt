@@ -700,6 +700,11 @@ class HomeViewController: UIViewController {
         // let album = userInfo[NowPlayingMediaNotificationKeys.album] as? String
         let mediaUrl = userInfo[NowPlayingMediaNotificationKeys.mediaUrl] as? URL
         
+        // An idle player reports nothing: no point making room for an empty panel (on iPhone it costs two preset
+        // buttons). Once it's there, it shows whatever comes.
+        if song.isEmpty && artist.isEmpty && !self.masterBottomConstraintTouched {
+            return
+        }
         self.addHEOSDisplayComponents()
         
         self.heosImageview?.sd_setImage(with: mediaUrl)
@@ -804,7 +809,7 @@ class HomeViewController: UIViewController {
         let playButton = UIButton.init()
         playButton.translatesAutoresizingMaskIntoConstraints = false
         playButton.layer.cornerRadius = 26
-        playButton.setImage(UIImage.init(named: "play-circle")!.sd_tintedImage(with: Colors.reverseTint), for: .normal)
+        playButton.setImage(self.playPauseImage(playState: self.denon?.heosHandler.playState ?? .pause), for: .normal) // the state may already be known
         playButton.addTarget(self, action: #selector(self.playPauseButtonPressed(_:)), for: .touchUpInside)
         constraints.append(playButton.widthAnchor.constraint(equalToConstant: 52))
         buttonStack.addArrangedSubview(playButton)
@@ -856,12 +861,12 @@ class HomeViewController: UIViewController {
     }
     
     func updatePlayPauseButton(playState: DenonHEOSHandler.PlayState) {
-        guard let playButton = self.heosPlayButton else { return }
-        if playState == .play {
-            playButton.setImage(UIImage.init(named: "pause-circle")!.sd_tintedImage(with: Colors.reverseTint), for: .normal)
-        } else {
-            playButton.setImage(UIImage.init(named: "play-circle")!.sd_tintedImage(with: Colors.reverseTint), for: .normal)
-        }
+        self.heosPlayButton?.setImage(self.playPauseImage(playState: playState), for: .normal)
+    }
+
+    private func playPauseImage(playState: DenonHEOSHandler.PlayState) -> UIImage? {
+        let name = playState == .play ? "pause-circle" : "play-circle" // so stop=pause
+        return UIImage.init(named: name)?.sd_tintedImage(with: Colors.reverseTint)
     }
     
     @objc func heosAlbumArtTouched(_ sender: UIButton) {

@@ -178,17 +178,24 @@ class DenonHEOSHandler {
             guard heos.isSuccess, isAboutOurPlayer, let nowPlaying = (try? self.decoder.decode(PayloadSingleResponse<NowPlayingMedia>.self, from: data))?.payload else {
                 return
             }
+            // HEOS sends every field, empty when it has nothing: "" counts as missing.
+            func value(_ text: String?) -> String? {
+                guard let text = text, !text.isEmpty else { return nil }
+                return HEOSCommand.decode(text)
+            }
+            let song = value(nowPlaying.song)
+            let station = value(nowPlaying.station)
             // No artist (a station, an input): show the station there, unless it's already standing in for the song.
-            let artist = nowPlaying.artist ?? (nowPlaying.song != nil ? nowPlaying.station : nil)
+            let artist = value(nowPlaying.artist) ?? (song != nil ? station : nil)
             var userInfo: [AnyHashable : Any] = [
-                NowPlayingMediaNotificationKeys.song: HEOSCommand.decode(nowPlaying.song ?? nowPlaying.station ?? ""),
-                NowPlayingMediaNotificationKeys.artist: HEOSCommand.decode(artist ?? ""),
+                NowPlayingMediaNotificationKeys.song: song ?? station ?? "",
+                NowPlayingMediaNotificationKeys.artist: artist ?? "",
             ]
-            if let urlStr = nowPlaying.image_url, let url = URL.init(string: urlStr) {
+            if let url = DenonHEOSHandler.albumArtURL(nowPlaying.image_url) {
                 userInfo[NowPlayingMediaNotificationKeys.mediaUrl] = url
             }
-            if let album = nowPlaying.album {
-                userInfo[NowPlayingMediaNotificationKeys.album] = HEOSCommand.decode(album)
+            if let album = value(nowPlaying.album) {
+                userInfo[NowPlayingMediaNotificationKeys.album] = album
             }
             NotificationCenter.default.post(name: .nowPlayingChanged, object: nil, userInfo: userInfo)
 
@@ -210,6 +217,35 @@ class DenonHEOSHandler {
 
         default:
             DLog("DenonHEOSHandler: \(heos.name) is not yet handled")
+        }
+    }
+
+    /// The art to load for `imageURL`. Like all HEOS text it arrives with '&', '=' and '%' encoded. And ATS only
+    /// lets plain http through on the local network (a DLNA server), so art from the internet is asked for
+    /// over https: as http it couldn't load at all.
+    static func albumArtURL(_ imageURL: String?) -> URL? {
+        guard let imageURL = imageURL, !imageURL.isEmpty, var components = URLComponents(string: HEOSCommand.decode(imageURL)) else {
+            return nil
+        }
+        if components.scheme?.lowercased() == "http", let host = components.host, !DenonHEOSHandler.isOnLocalNetwork(host) {
+            components.scheme = "https"
+        }
+        return components.url
+    }
+
+    private static func isOnLocalNetwork(_ host: String) -> Bool {
+        if host.hasSuffix(".local") || !host.contains(".") {
+            return true // mDNS names, bare names, IPv6
+        }
+        let octets = host.split(separator: ".").compactMap { Int($0) }
+        guard octets.count == 4 else {
+            return false // a domain name
+        }
+        switch (octets[0], octets[1]) {
+        case (10, _), (127, _), (192, 168), (169, 254), (172, 16...31):
+            return true
+        default:
+            return false
         }
     }
 

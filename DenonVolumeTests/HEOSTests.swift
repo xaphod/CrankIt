@@ -141,6 +141,33 @@ final class HEOSTests: XCTestCase {
         wait(for: [updated], timeout: 3)
     }
 
+    func testEmptyFieldsCountAsMissing() {
+        // HEOS sends every field, empty when it has nothing.
+        self.receiver.update {
+            $0.heosArtist = ""
+            $0.heosStation = "TuneIn"
+        }
+        let updated = expectation(forNotification: .nowPlayingChanged, object: nil) { notification in
+            notification.userInfo?[NowPlayingMediaNotificationKeys.artist] as? String == "TuneIn"
+        }
+
+        self.dc.connect()
+
+        wait(for: [updated], timeout: 3)
+    }
+
+    func testAlbumArtURLs() {
+        // Internet art over https: ATS only lets plain http through on the local network.
+        XCTAssertEqual(DenonHEOSHandler.albumArtURL("http://cdn-radiotime-logos.tunein.com/s1234q.png")?.absoluteString, "https://cdn-radiotime-logos.tunein.com/s1234q.png")
+        XCTAssertEqual(DenonHEOSHandler.albumArtURL("http://192.168.1.10:8200/AlbumArt/12.jpg")?.absoluteString, "http://192.168.1.10:8200/AlbumArt/12.jpg")
+        XCTAssertEqual(DenonHEOSHandler.albumArtURL("http://nas.local/art.jpg")?.absoluteString, "http://nas.local/art.jpg")
+        XCTAssertEqual(DenonHEOSHandler.albumArtURL("https://i.scdn.co/image/ab67616d0000b273")?.absoluteString, "https://i.scdn.co/image/ab67616d0000b273")
+        // Encoded like all HEOS text
+        XCTAssertEqual(DenonHEOSHandler.albumArtURL("https://art.example.com/a.jpg?w=300%26h=300")?.absoluteString, "https://art.example.com/a.jpg?w=300&h=300")
+        XCTAssertNil(DenonHEOSHandler.albumArtURL(""))
+        XCTAssertNil(DenonHEOSHandler.albumArtURL(nil))
+    }
+
     func testPercentEncodedTextIsDecoded() {
         self.receiver.update { $0.heosSong = "Rock %26 Roll %3D 100%25" }
         let updated = expectation(forNotification: .nowPlayingChanged, object: nil) { notification in
