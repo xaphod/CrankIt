@@ -52,6 +52,10 @@ final class FakeReceiver {
         /// Commands the receiver doesn't answer, like Z2? on one without a zone 2.
         var ignoredCommands = Set<String>()
         var received = [String]()
+        // HEOS
+        var heosPid = -1320513458
+        var heosPlayState = "play"
+        var heosSong = "Didn't Cha Know"
     }
 
     private let state = Locked(State())
@@ -74,6 +78,9 @@ final class FakeReceiver {
     private static func respond(to command: String, state: inout State) -> [String] {
         if state.ignoredCommands.contains(command) {
             return []
+        }
+        if command.hasPrefix("heos://") {
+            return respondHEOS(to: command, state: &state)
         }
         switch command {
         case "ZM?":
@@ -110,6 +117,28 @@ final class FakeReceiver {
         }
     }
 
+    private static func respondHEOS(to command: String, state: inout State) -> [String] {
+        let pid = state.heosPid
+        func heos(_ name: String, _ message: String, payload: String? = nil) -> String {
+            let head = #"{"heos": {"command": "\#(name)", "result": "success", "message": "\#(message)"}"#
+            return head + (payload.map { #", "payload": \#($0)"# } ?? "") + "}"
+        }
+        switch command {
+        case "heos://system/heart_beat":
+            return [heos("system/heart_beat", "")]
+        case "heos://player/get_players":
+            return [heos("player/get_players", "", payload: #"[{"name": "Denon AVR-X3600H", "pid": \#(pid), "model": "Denon AVR-X3600H", "version": "3.34.410", "ip": "192.168.1.218", "network": "wifi", "lineout": 0}]"#)]
+        case "heos://player/get_now_playing_media?pid=\(pid)":
+            return [heos("player/get_now_playing_media", "pid=\(pid)", payload: #"{"type": "station", "song": "\#(state.heosSong)", "album": "Mama's Gun", "artist": "Erykah Badu", "image_url": "", "mid": "1", "qid": 1, "sid": 4}"#)]
+        case "heos://system/register_for_change_events?enable=on":
+            return [heos("system/register_for_change_events", "enable=on")]
+        case "heos://player/get_play_state?pid=\(pid)":
+            return [heos("player/get_play_state", "pid=\(pid)&state=\(state.heosPlayState)")]
+        default:
+            return []
+        }
+    }
+
     static func format(_ volume: Double) -> String {
         if volume.rounded() == volume {
             return String(format: "%02d", Int(volume))
@@ -129,8 +158,8 @@ final class FakeTransport: DenonTransport {
     var eventHandler: ((DenonTransportEvent) -> Void)?
 
     let receiver: FakeReceiver
-    private let settings = Locked((connectsAutomatically: true, isResponsive: true, sendError: Error?.none, failureOnStart: Error?.none))
-    private let record = Locked((sent: [String](), cancelCount: 0, isStarted: false))
+    private let settings = Locked((connectsAutomatically: true, isResponsive: true, sendError: Error?.none, failureOnStart: Error?.none, responseTerminator: "\r"))
+    private let record = Locked((sent: [String](), rawSent: [Data](), cancelCount: 0, isStarted: false))
     private let startedQueue = Locked(DispatchQueue?.none)
 
     private var queue: DispatchQueue? {
@@ -158,14 +187,26 @@ final class FakeTransport: DenonTransport {
         set { self.settings.mutate { $0.sendError = newValue } }
     }
 
+    /// What ends each line of an answer: "\r" for telnet, "\r\n" for HEOS.
+    var responseTerminator: String {
+        get { return self.settings.wrapped.responseTerminator }
+        set { self.settings.mutate { $0.responseTerminator = newValue } }
+    }
+
     /// Fails as soon as it is started, like a receiver refusing the connection.
     var failureOnStart: Error? {
         get { return self.settings.wrapped.failureOnStart }
         set { self.settings.mutate { $0.failureOnStart = newValue } }
     }
 
+    /// Commands sent, without their terminator.
     var sent: [String] {
         return self.record.wrapped.sent
+    }
+
+    /// Exactly the bytes sent, terminator included.
+    var rawSent: [Data] {
+        return self.record.wrapped.rawSent
     }
 
     var cancelCount: Int {
@@ -187,15 +228,18 @@ final class FakeTransport: DenonTransport {
     }
 
     func send(_ data: Data, completion: @escaping (Error?) -> Void) {
-        let command = String(decoding: data, as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
-        self.record.mutate { $0.sent.append(command) }
+        let command = String(decoding: data, as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
+        self.record.mutate {
+            $0.sent.append(command)
+            $0.rawSent.append(data)
+        }
         let settings = self.settings.wrapped
         self.queue?.async {
             completion(settings.sendError)
             guard settings.sendError == nil, settings.isResponsive else { return }
             let lines = self.receiver.responses(to: command)
             guard !lines.isEmpty else { return }
-            self.eventHandler?(.received(Data(lines.map { $0 + "\r" }.joined().utf8)))
+            self.eventHandler?(.received(Data(lines.map { $0 + settings.responseTerminator }.joined().utf8)))
         }
     }
 

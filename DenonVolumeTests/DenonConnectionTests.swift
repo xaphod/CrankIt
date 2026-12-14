@@ -39,9 +39,9 @@ final class DenonConnectionTests: XCTestCase {
         super.tearDown()
     }
 
-    private func start(timing: DenonConnection.Timing = DenonConnectionTests.timing, waitForReady: Bool = true) {
+    private func start(timing: DenonConnection.Timing = DenonConnectionTests.timing, dialect: DenonConnection.Dialect = .telnet, waitForReady: Bool = true) {
         let lines = self.lines!
-        let connection = DenonConnection(transport: self.transport, queue: self.queue, timing: timing) { line in
+        let connection = DenonConnection(transport: self.transport, queue: self.queue, timing: timing, dialect: dialect) { line in
             lines.mutate { $0.append(line) }
         }
         connection.onReady = { [weak self] in self?.readyCount += 1 }
@@ -54,9 +54,9 @@ final class DenonConnectionTests: XCTestCase {
     }
 
     @discardableResult
-    private func send(_ command: String, matching pattern: String?, coalesceKey: String? = nil) -> Outcome {
+    private func send(_ command: String, matching pattern: String?, expectsResponse: Bool = true, coalesceKey: String? = nil) -> Outcome {
         let outcome = Outcome()
-        self.connection.send(command, matching: pattern, coalesceKey: coalesceKey) { result in
+        self.connection.send(command, matching: pattern, expectsResponse: expectsResponse, coalesceKey: coalesceKey) { result in
             outcome.results.append(result)
         }
         return outcome
@@ -368,6 +368,79 @@ final class DenonConnectionTests: XCTestCase {
         self.waitUntil("answered") { !answers.wrapped.isEmpty }
         XCTAssertEqual(answers.wrapped, [false])
         XCTAssertEqual(self.transport.sent, [])
+    }
+
+    // MARK: - Fire and forget
+
+    func testCommandThatExpectsNoResponseCompletesOnceSent() {
+        self.transport.isResponsive = false
+        self.start()
+        let first = self.send("heos://player/get_now_playing_media?pid=1", matching: nil, expectsResponse: false)
+        let second = self.send("heos://system/register_for_change_events?enable=on", matching: nil, expectsResponse: false)
+
+        self.waitUntil("both completed") { first.result != nil && second.result != nil }
+        XCTAssertEqual(first.result?.response, "")
+        XCTAssertEqual(self.transport.sent.count, 2)
+        self.spin(0.3) // past the command timeout: no timeout, no probe
+        XCTAssertEqual(self.transport.sent.count, 2)
+        XCTAssertEqual(self.closeReasons, [])
+    }
+
+    func testCommandThatExpectsNoResponseStillWaitsItsTurn() {
+        self.transport.isResponsive = false
+        self.start()
+        self.send("MV?", matching: "MV.*")
+        let fireAndForget = self.send("SI?", matching: nil, expectsResponse: false)
+
+        self.spin(0.05)
+        XCTAssertEqual(self.transport.sent, ["MV?"])
+        XCTAssertNil(fireAndForget.result)
+
+        self.transport.deliver("MV45\r")
+        self.waitUntil("sent") { fireAndForget.result != nil }
+        XCTAssertEqual(self.transport.sent, ["MV?", "SI?"])
+    }
+
+    // MARK: - HEOS dialect
+
+    func testHEOSCommandsEndInNewline() {
+        self.start(dialect: .heos)
+        self.send("heos://player/get_players", matching: nil)
+
+        self.waitUntil("sent") { !self.transport.rawSent.isEmpty }
+        XCTAssertEqual(self.transport.rawSent.first, Data("heos://player/get_players\n".utf8))
+    }
+
+    func testHEOSAnswersEndingInCRLFAreSplitIntoLines() {
+        self.transport.isResponsive = false
+        self.start(dialect: .heos)
+        let outcome = self.send("heos://player/get_players", matching: nil)
+
+        self.transport.deliver("{\"heos\": {\"command\": \"player/get_players\"}}\r\n{\"heos\": {\"command\": \"event/players_changed\"}}\r\n")
+
+        self.waitUntil("both lines parsed") { self.lines.wrapped.count == 2 }
+        XCTAssertEqual(self.lines.wrapped, ["{\"heos\": {\"command\": \"player/get_players\"}}", "{\"heos\": {\"command\": \"event/players_changed\"}}"])
+        XCTAssertEqual(outcome.result?.response, "{\"heos\": {\"command\": \"player/get_players\"}}")
+    }
+
+    func testHEOSProbeIsAHeartBeat() {
+        self.transport.responseTerminator = "\r\n"
+        self.start(dialect: .heos)
+        let alive = self.verifyLiveness()
+
+        self.waitUntil("answered") { !alive.wrapped.isEmpty }
+        XCTAssertEqual(alive.wrapped, [true])
+        XCTAssertEqual(self.transport.sent, ["heos://system/heart_beat"])
+    }
+
+    func testUnansweredHEOSHeartBeatClosesTheConnection() {
+        self.transport.isResponsive = false
+        self.start(dialect: .heos)
+        let alive = self.verifyLiveness()
+
+        self.waitUntil("answered") { !alive.wrapped.isEmpty }
+        XCTAssertEqual(alive.wrapped, [false])
+        XCTAssertEqual(self.closeReasons, ["unresponsive"])
     }
 
     // MARK: - Timing
