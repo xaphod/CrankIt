@@ -38,6 +38,7 @@ final class HEOSTests: XCTestCase {
             }
             return transport
         }
+        self.dc.heosHandler.retryDelay = 0.05
     }
 
     override func tearDown() {
@@ -53,16 +54,117 @@ final class HEOSTests: XCTestCase {
         }
     }
 
+    /// Delivers a line from the receiver's HEOS side.
+    private func heos(_ json: String) {
+        self.heosTransports[0].deliver(json + "\r\n")
+    }
+
     // MARK: -
 
-    func testHEOSConnectsAndRegistersForChangeEvents() {
+    func testHEOSReadsTheStateThenRegistersForChangeEvents() {
         self.dc.connect()
 
         self.waitForHEOSRegistered(transportCount: 1)
-        self.waitUntil("play state read") { self.heosTransports[0].sent.last == "heos://player/get_play_state?pid=-1320513458" }
-        XCTAssertEqual(Array(self.heosTransports[0].sent.prefix(2)), ["heos://player/get_players", "heos://player/get_now_playing_media?pid=-1320513458"])
+        // The order the spec recommends (2.1.1)
+        XCTAssertEqual(self.heosTransports[0].sent, [
+            "heos://player/get_players",
+            "heos://player/get_now_playing_media?pid=-1320513458",
+            "heos://player/get_play_state?pid=-1320513458",
+            HEOSTests.registered,
+        ])
         XCTAssertEqual(self.dc.heosHandler.pid, -1320513458)
         self.waitUntil("play state applied") { self.dc.heosHandler.playState == .play }
+    }
+
+    func testRegistersForChangeEventsEvenWhenNowPlayingCantBeRead() {
+        // Used to register only after a now playing answer decoded: no live updates at all otherwise.
+        self.receiver.update { $0.ignoredCommands = ["heos://player/get_now_playing_media?pid=-1320513458"] }
+        self.dc.connect()
+
+        self.waitForHEOSRegistered(transportCount: 1)
+        self.waitUntil("play state applied") { self.dc.heosHandler.playState == .play }
+    }
+
+    func testPicksTheReceiversOwnPlayerAmongOtherHEOSSpeakers() {
+        self.receiver.update {
+            $0.heosPlayers = [(name: "Kitchen", pid: 111, ip: "192.168.1.50"), (name: "AVR", pid: -1320513458, ip: "192.0.2.1")]
+        }
+        self.dc.connect()
+
+        self.waitForHEOSRegistered(transportCount: 1)
+        XCTAssertEqual(self.dc.heosHandler.pid, -1320513458, "the player at the receiver's address, not the first one")
+    }
+
+    func testPicksTheReceiversPlayerByNameWhenNoAddressMatches() {
+        self.receiver.update {
+            $0.heosPlayers = [(name: "Kitchen", pid: 111, ip: "10.0.0.5"), (name: "Test", pid: -1320513458, ip: "10.0.0.6")]
+        }
+        self.dc.connect()
+
+        self.waitForHEOSRegistered(transportCount: 1)
+        XCTAssertEqual(self.dc.heosHandler.pid, -1320513458)
+    }
+
+    func testRetriesGetPlayersWhileHEOSStartsUp() {
+        // Spec 2.1.1: just after the first connection, HEOS can't answer player commands yet.
+        self.receiver.update { $0.heosGetPlayersFailures = 2 }
+        self.dc.connect()
+
+        self.waitForHEOSRegistered(transportCount: 1)
+        XCTAssertEqual(self.heosTransports[0].sent.filter { $0 == "heos://player/get_players" }.count, 3)
+    }
+
+    func testNowPlayingWithoutAnArtistStillUpdates() {
+        self.receiver.update { $0.heosArtist = nil } // a station or an input
+        let updated = expectation(forNotification: .nowPlayingChanged, object: nil) { notification in
+            notification.userInfo?[NowPlayingMediaNotificationKeys.song] as? String == "Didn't Cha Know"
+                && notification.userInfo?[NowPlayingMediaNotificationKeys.artist] as? String == ""
+        }
+
+        self.dc.connect()
+
+        wait(for: [updated], timeout: 3)
+    }
+
+    func testPercentEncodedTextIsDecoded() {
+        self.receiver.update { $0.heosSong = "Rock %26 Roll %3D 100%25" }
+        let updated = expectation(forNotification: .nowPlayingChanged, object: nil) { notification in
+            notification.userInfo?[NowPlayingMediaNotificationKeys.song] as? String == "Rock & Roll = 100%"
+        }
+
+        self.dc.connect()
+
+        wait(for: [updated], timeout: 3)
+    }
+
+    func testEventsAboutOtherPlayersAreIgnored() {
+        self.dc.connect()
+        self.waitForHEOSRegistered(transportCount: 1)
+        self.waitUntil("play state applied") { self.dc.heosHandler.playState == .play }
+        let sentBefore = self.heosTransports[0].sent.count
+
+        // Another HEOS speaker in the house pauses and changes track. Used to trip an assert.
+        self.heosTransports[0].deliver(#"{"heos": {"command": "event/player_state_changed", "message": "pid=111&state=pause"}}"# + "\r\n")
+        self.heosTransports[0].deliver(#"{"heos": {"command": "event/player_now_playing_changed", "message": "pid=111"}}"# + "\r\n")
+        self.spin(0.1)
+        XCTAssertEqual(self.dc.heosHandler.playState, .play)
+        XCTAssertEqual(self.heosTransports[0].sent.count, sentBefore, "no now playing refresh for someone else's change")
+
+        // Ours does.
+        self.heosTransports[0].deliver(#"{"heos": {"command": "event/player_state_changed", "message": "pid=-1320513458&state=pause"}}"# + "\r\n")
+        self.waitUntil("paused") { self.dc.heosHandler.playState == .pause }
+    }
+
+    func testOddMessagesDontCrashAndPlayersChangedReadsThePlayersAgain() {
+        self.dc.connect()
+        self.waitForHEOSRegistered(transportCount: 1)
+
+        // A message part without "=" used to crash (index out of range); players_changed has no message at all.
+        self.heos(#"{"heos": {"command": "event/player_state_changed", "message": "pid&state"}}"#)
+        self.heos(#"{"heos": {"command": " event/players_changed "}}"#)
+
+        self.waitUntil("players read again") { self.heosTransports[0].sent.filter { $0 == "heos://player/get_players" }.count == 2 }
+        XCTAssertEqual(self.dc.heosHandler.pid, -1320513458)
     }
 
     func testDeadHEOSConnectionIsReplacedWhenTheAppBecomesActive() {
@@ -83,7 +185,6 @@ final class HEOSTests: XCTestCase {
     func testLiveHEOSConnectionRefreshesNowPlayingWhenTheAppBecomesActive() {
         self.dc.connect()
         self.waitForHEOSRegistered(transportCount: 1)
-        self.waitUntil("play state read") { self.heosTransports[0].sent.last == "heos://player/get_play_state?pid=-1320513458" }
 
         self.dc.applicationDidBecomeActive()
 

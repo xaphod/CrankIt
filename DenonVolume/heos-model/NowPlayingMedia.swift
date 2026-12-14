@@ -41,10 +41,12 @@
  }
  */
 
+// Every field is optional: a station or an input may come without an artist, and a missing field must not cost
+// us the whole update.
 struct NowPlayingMedia : Codable {
     var song: String?
     var album: String?
-    var artist: String
+    var artist: String?
     var station: String?
     var image_url: String?
 }
