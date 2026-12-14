@@ -7,7 +7,7 @@
 //
 
 import UIKit
-import Firebase
+import FirebaseCore
 
 let buildNumberString = Bundle.main.object(forInfoDictionaryKey: kCFBundleVersionKey as String) as! String
 var buildNumber: Int? {

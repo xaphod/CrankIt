@@ -29,13 +29,15 @@
 		22E08FC0245C985500586946 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E08FBF245C985500586946 /* Colors.swift */; };
 		22E1C6EA2466203B00A16377 /* sweep.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 22E1C6E92466203B00A16377 /* sweep.mp3 */; };
 		2C4C6C1746505C42FBD4F984 /* DenonConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */; };
+		38C6AA0DA118E27D3FE34AF3 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 7BF70428EB85B32BBA89ADF5 /* FirebaseAnalytics */; };
 		46B7283CC605E1D85E3E4756 /* DenonConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC72959290C431AA7B8B2EE /* DenonConnection.swift */; };
-		74F8785A05D45ABBAEE80F00 /* Pods_DenonVolumeTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C8900A02AF10E683FE698242 /* Pods_DenonVolumeTests.framework */; };
+		4E6459CA8121B11379B0A75C /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = E3EA6B16DA2FE50E9A1DE8D1 /* FirebaseCore */; };
 		8624901DAD938FCEDF4F3648 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E50A1766A315879EE350781 /* TestSupport.swift */; };
 		8892A89C3C9B42E243568548 /* NetworkTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FB2FF45002E6AD250B5D843 /* NetworkTransportTests.swift */; };
 		A9F7A216D3771DDED4A9D77D /* DenonTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8085E2D14F074A4850F8288B /* DenonTransport.swift */; };
 		B1C89E6B74B7C32C963BA38C /* DenonControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBE6C1D2C651ADD979C8E4 /* DenonControllerTests.swift */; };
-		F47874CF24719EC4A6D937EE /* Pods_DenonVolume.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */; };
+		CC200F017CEDC6158E4E79B0 /* XMLCoder in Frameworks */ = {isa = PBXBuildFile; productRef = 7D319238F7AD61205088B2F6 /* XMLCoder */; };
+		CFEC90A9FB5B36958F20F3F9 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = D13C00A9C1D7FCEE74D8D634 /* FirebaseCrashlytics */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -49,8 +51,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		094FFBA25CB86F6EA79E246D /* Pods-DenonVolume.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolume.debug.xcconfig"; path = "Target Support Files/Pods-DenonVolume/Pods-DenonVolume.debug.xcconfig"; sourceTree = "<group>"; };
-		1C1384069BA28A49C17622EC /* Pods-DenonVolume.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolume.release.xcconfig"; path = "Target Support Files/Pods-DenonVolume/Pods-DenonVolume.release.xcconfig"; sourceTree = "<group>"; };
 		227F7182245D04430029D8C9 /* Logging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logging.swift; sourceTree = "<group>"; };
 		2292CC9E245996FC0063D7AD /* DenonVolume.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DenonVolume.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2292CCA1245996FC0063D7AD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -78,12 +78,8 @@
 		4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonConnectionTests.swift; sourceTree = "<group>"; };
 		6FB2FF45002E6AD250B5D843 /* NetworkTransportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkTransportTests.swift; sourceTree = "<group>"; };
 		8085E2D14F074A4850F8288B /* DenonTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonTransport.swift; sourceTree = "<group>"; };
-		9C8300E1C37560069E9E41FB /* Pods-DenonVolumeTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolumeTests.release.xcconfig"; path = "Target Support Files/Pods-DenonVolumeTests/Pods-DenonVolumeTests.release.xcconfig"; sourceTree = "<group>"; };
-		A94D4632C973F4382DA66056 /* Pods-DenonVolumeTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DenonVolumeTests.debug.xcconfig"; path = "Target Support Files/Pods-DenonVolumeTests/Pods-DenonVolumeTests.debug.xcconfig"; sourceTree = "<group>"; };
 		BFC72959290C431AA7B8B2EE /* DenonConnection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonConnection.swift; sourceTree = "<group>"; };
 		C46587C5B889F5FED1F98FD8 /* DenonVolumeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DenonVolumeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		C8900A02AF10E683FE698242 /* Pods_DenonVolumeTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_DenonVolumeTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_DenonVolume.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		DDBBE6C1D2C651ADD979C8E4 /* DenonControllerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonControllerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -93,7 +89,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				22C77D6C2460792A00EA3F2C /* SwiftSSDP in Frameworks */,
-				F47874CF24719EC4A6D937EE /* Pods_DenonVolume.framework in Frameworks */,
+				4E6459CA8121B11379B0A75C /* FirebaseCore in Frameworks */,
+				38C6AA0DA118E27D3FE34AF3 /* FirebaseAnalytics in Frameworks */,
+				CFEC90A9FB5B36958F20F3F9 /* FirebaseCrashlytics in Frameworks */,
+				CC200F017CEDC6158E4E79B0 /* XMLCoder in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -101,7 +100,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				74F8785A05D45ABBAEE80F00 /* Pods_DenonVolumeTests.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,8 +113,6 @@
 				2292CCA0245996FC0063D7AD /* DenonVolume */,
 				86887CFF133050E2B87CDD1F /* DenonVolumeTests */,
 				2292CC9F245996FC0063D7AD /* Products */,
-				67686B16FFA7669BB44B8085 /* Pods */,
-				743EC85BDC62CF6C9751B856 /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -159,26 +155,6 @@
 			path = DenonVolume;
 			sourceTree = "<group>";
 		};
-		67686B16FFA7669BB44B8085 /* Pods */ = {
-			isa = PBXGroup;
-			children = (
-				094FFBA25CB86F6EA79E246D /* Pods-DenonVolume.debug.xcconfig */,
-				1C1384069BA28A49C17622EC /* Pods-DenonVolume.release.xcconfig */,
-				9C8300E1C37560069E9E41FB /* Pods-DenonVolumeTests.release.xcconfig */,
-				A94D4632C973F4382DA66056 /* Pods-DenonVolumeTests.debug.xcconfig */,
-			);
-			path = Pods;
-			sourceTree = "<group>";
-		};
-		743EC85BDC62CF6C9751B856 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */,
-				C8900A02AF10E683FE698242 /* Pods_DenonVolumeTests.framework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		86887CFF133050E2B87CDD1F /* DenonVolumeTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -198,11 +174,9 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2292CCB2245996FE0063D7AD /* Build configuration list for PBXNativeTarget "DenonVolume" */;
 			buildPhases = (
-				2758B48A61C5DF0B6BD9ABDA /* [CP] Check Pods Manifest.lock */,
 				2292CC9A245996FC0063D7AD /* Sources */,
 				2292CC9B245996FC0063D7AD /* Frameworks */,
 				2292CC9C245996FC0063D7AD /* Resources */,
-				12A1E061DF3AAC4E4F0FA0D0 /* [CP] Embed Pods Frameworks */,
 				22EEE2AE245D1E6700892238 /* Crashlytics */,
 			);
 			buildRules = (
@@ -212,6 +186,10 @@
 			name = DenonVolume;
 			packageProductDependencies = (
 				22C77D6B2460792A00EA3F2C /* SwiftSSDP */,
+				E3EA6B16DA2FE50E9A1DE8D1 /* FirebaseCore */,
+				7BF70428EB85B32BBA89ADF5 /* FirebaseAnalytics */,
+				D13C00A9C1D7FCEE74D8D634 /* FirebaseCrashlytics */,
+				7D319238F7AD61205088B2F6 /* XMLCoder */,
 			);
 			productName = DenonVolume;
 			productReference = 2292CC9E245996FC0063D7AD /* DenonVolume.app */;
@@ -221,7 +199,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5DC131605AB73CAF644B0E38 /* Build configuration list for PBXNativeTarget "DenonVolumeTests" */;
 			buildPhases = (
-				A7378A16223E58EB6AC1C05C /* [CP] Check Pods Manifest.lock */,
 				C8DD28076B4AE026C410995C /* Sources */,
 				B3894FC0A06EA48BD9DCC978 /* Frameworks */,
 				4B12FB14DD76AAF01F2EC786 /* Resources */,
@@ -262,6 +239,8 @@
 			mainGroup = 2292CC95245996FB0063D7AD;
 			packageReferences = (
 				22C77D6A2460792A00EA3F2C /* XCRemoteSwiftPackageReference "SwiftSSDP" */,
+				22BBA9ED219D555F2418414E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				37CF24DCBC88392C7B2BF228 /* XCRemoteSwiftPackageReference "XMLCoder" */,
 			);
 			productRefGroup = 2292CC9F245996FC0063D7AD /* Products */;
 			projectDirPath = "";
@@ -297,23 +276,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		12A1E061DF3AAC4E4F0FA0D0 /* [CP] Embed Pods Frameworks */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-DenonVolume/Pods-DenonVolume-frameworks-${CONFIGURATION}-input-files.xcfilelist",
-			);
-			name = "[CP] Embed Pods Frameworks";
-			outputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-DenonVolume/Pods-DenonVolume-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-DenonVolume/Pods-DenonVolume-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
 		22EEE2AE245D1E6700892238 /* Crashlytics */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 8;
@@ -322,8 +284,11 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(SRCROOT)/${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}",
-				"$(SRCROOT)/${BUILT_PRODUCTS_DIR}/${INFOPLIST_PATH}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${PRODUCT_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Info.plist",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 			);
 			name = Crashlytics;
 			outputFileListPaths = (
@@ -332,51 +297,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 1;
 			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/FirebaseCrashlytics/run\"\n";
-		};
-		2758B48A61C5DF0B6BD9ABDA /* [CP] Check Pods Manifest.lock */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
-				"${PODS_ROOT}/Manifest.lock",
-			);
-			name = "[CP] Check Pods Manifest.lock";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(DERIVED_FILE_DIR)/Pods-DenonVolume-checkManifestLockResult.txt",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
-			showEnvVarsInLog = 0;
-		};
-		A7378A16223E58EB6AC1C05C /* [CP] Check Pods Manifest.lock */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
-				"${PODS_ROOT}/Manifest.lock",
-			);
-			name = "[CP] Check Pods Manifest.lock";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(DERIVED_FILE_DIR)/Pods-DenonVolumeTests-checkManifestLockResult.txt",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
-			showEnvVarsInLog = 0;
+			shellScript = "\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -562,7 +483,6 @@
 		};
 		2292CCB3245996FE0063D7AD /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 094FFBA25CB86F6EA79E246D /* Pods-DenonVolume.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -581,7 +501,6 @@
 		};
 		2292CCB4245996FE0063D7AD /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 1C1384069BA28A49C17622EC /* Pods-DenonVolume.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -600,7 +519,6 @@
 		};
 		5F1AE9C9547324B6410AD295 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 9C8300E1C37560069E9E41FB /* Pods-DenonVolumeTests.release.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -625,7 +543,6 @@
 		};
 		7E280CA774264B0794ED6E6A /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A94D4632C973F4382DA66056 /* Pods-DenonVolumeTests.debug.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -680,12 +597,28 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		22BBA9ED219D555F2418414E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.3.0;
+			};
+		};
 		22C77D6A2460792A00EA3F2C /* XCRemoteSwiftPackageReference "SwiftSSDP" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/xaphod/SwiftSSDP";
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 0.5.7;
+			};
+		};
+		37CF24DCBC88392C7B2BF228 /* XCRemoteSwiftPackageReference "XMLCoder" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/CoreOffice/XMLCoder";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.18.2;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -695,6 +628,26 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 22C77D6A2460792A00EA3F2C /* XCRemoteSwiftPackageReference "SwiftSSDP" */;
 			productName = SwiftSSDP;
+		};
+		7BF70428EB85B32BBA89ADF5 /* FirebaseAnalytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 22BBA9ED219D555F2418414E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalytics;
+		};
+		7D319238F7AD61205088B2F6 /* XMLCoder */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 37CF24DCBC88392C7B2BF228 /* XCRemoteSwiftPackageReference "XMLCoder" */;
+			productName = XMLCoder;
+		};
+		D13C00A9C1D7FCEE74D8D634 /* FirebaseCrashlytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 22BBA9ED219D555F2418414E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCrashlytics;
+		};
+		E3EA6B16DA2FE50E9A1DE8D1 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 22BBA9ED219D555F2418414E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
