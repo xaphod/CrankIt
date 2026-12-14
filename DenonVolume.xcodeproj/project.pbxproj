@@ -33,6 +33,7 @@
 		23BBCAFFA296F4D66C5B57B5 /* HEOSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EC599D8D3F54AE49339FC8 /* HEOSTests.swift */; };
 		2C4C6C1746505C42FBD4F984 /* DenonConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */; };
 		38C6AA0DA118E27D3FE34AF3 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 7BF70428EB85B32BBA89ADF5 /* FirebaseAnalytics */; };
+		3DE0992C10F13E0E13134784 /* InputSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD6EF9796D8B900674A156A6 /* InputSourceTests.swift */; };
 		46B7283CC605E1D85E3E4756 /* DenonConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC72959290C431AA7B8B2EE /* DenonConnection.swift */; };
 		4E6459CA8121B11379B0A75C /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = E3EA6B16DA2FE50E9A1DE8D1 /* FirebaseCore */; };
 		6AF7152EBAE39FE66AB9AB26 /* ReceiverDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F985D96A4A2F5DD2725AA8C /* ReceiverDiscoveryTests.swift */; };
@@ -89,6 +90,7 @@
 		8085E2D14F074A4850F8288B /* DenonTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonTransport.swift; sourceTree = "<group>"; };
 		BFC72959290C431AA7B8B2EE /* DenonConnection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonConnection.swift; sourceTree = "<group>"; };
 		C46587C5B889F5FED1F98FD8 /* DenonVolumeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DenonVolumeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD6EF9796D8B900674A156A6 /* InputSourceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InputSourceTests.swift; sourceTree = "<group>"; };
 		DDBBE6C1D2C651ADD979C8E4 /* DenonControllerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DenonControllerTests.swift; sourceTree = "<group>"; };
 		E6EC599D8D3F54AE49339FC8 /* HEOSTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HEOSTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -189,6 +191,7 @@
 				6FB2FF45002E6AD250B5D843 /* NetworkTransportTests.swift */,
 				5F985D96A4A2F5DD2725AA8C /* ReceiverDiscoveryTests.swift */,
 				E6EC599D8D3F54AE49339FC8 /* HEOSTests.swift */,
+				CD6EF9796D8B900674A156A6 /* InputSourceTests.swift */,
 			);
 			name = DenonVolumeTests;
 			path = DenonVolumeTests;
@@ -369,6 +372,7 @@
 				8892A89C3C9B42E243568548 /* NetworkTransportTests.swift in Sources */,
 				6AF7152EBAE39FE66AB9AB26 /* ReceiverDiscoveryTests.swift in Sources */,
 				23BBCAFFA296F4D66C5B57B5 /* HEOSTests.swift in Sources */,
+				3DE0992C10F13E0E13134784 /* InputSourceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
