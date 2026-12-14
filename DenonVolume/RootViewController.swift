@@ -55,7 +55,8 @@ class RootViewController : UIViewController {
     
     func loadReceiversFromDefaults() {
         if let data = UserDefaults.standard.value(forKey: RootViewController.receiversUserDefaultsKey) as? Data, let receivers = try? JSONDecoder.init().decode([Receiver].self, from: data) {
-            self.receivers = receivers
+            self.receivers = []
+            receivers.forEach { self.receivers.addIfNew($0) } // lists saved before duplicates were weeded out
         }
     }
     
@@ -184,12 +185,13 @@ class RootViewController : UIViewController {
             self.discoveryFinished()
         }))
         alert.addAction(UIAlertAction.init(title: "OK", style: .default, handler: { (_) in
-            guard let tf = alert.textFields?[0], let text = tf.text, text.count > 0 else {
+            // Keyboards like to add a trailing space, which would end up in the host name.
+            guard let text = alert.textFields?[0].text?.trimmingCharacters(in: .whitespacesAndNewlines), text.count > 0 else {
                 self.discoveryFinished()
                 return
             }
             let manualReceiver = Receiver.init(ipAddress: text, device: Receiver.Device.init(friendlyName: "Manually entered IP", manufacturer: "", modelDescription: nil, modelName: nil, modelNumber: nil))
-            self.receivers.append(manualReceiver)
+            self.receivers.addIfNew(manualReceiver)
             self.saveReceiversToDefaults()
             self.startWithReceiver(manualReceiver)
         }))
@@ -218,7 +220,7 @@ extension RootViewController : SSDPDiscoveryDelegate {
                 var receiver = try Receiver.fromDeviceDescription(data)
                 if receiver.worksWithCrankIt {
                     receiver.ipAddress = response.location.host
-                    self.receivers.append(receiver)
+                    self.receivers.addIfNew(receiver)
                     return
                 }
                 DLog("RVC discoveredDevice: \(response.location) is not a Denon receiver.")
