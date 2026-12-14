@@ -147,6 +147,10 @@ class DenonController {
         }
     }
     var zone2Mute: Bool?
+    /// Whether the receiver has said anything about zone 2. Receivers without one ignore zone 2 queries, and each
+    /// would wait out the command timeout. Main thread only.
+    private(set) var hasZone2 = false
+    private var isRereadingMuteState = false
 
     init(receiver: Receiver, port: UInt16 = 23, heosPort: UInt16 = 1255, timing: DenonConnection.Timing = .init(), transportFactory: TransportFactory? = nil) {
         DLog("DC INIT: ipAddress = \(receiver.ipAddress!)")
@@ -593,6 +597,10 @@ class DenonController {
                 return
             }
 
+            guard self.hasZone2 else {
+                completionBlock?(nil)
+                return
+            }
             self.issueCommand("Z2MU?", responseLineRegex: nil, timeoutBlock: {
                 completionBlock?(nil)
             }) { _, _ in
@@ -674,7 +682,13 @@ class DenonController {
 
         let muteBool = isZone2 ? self.zone2Mute : self.lastMute
         if muteBool == true {
-            self.readMuteState()
+            // Maybe it was unmuted from the remote. Every step of a swipe ends up here, so one read at a time.
+            if !self.isRereadingMuteState {
+                self.isRereadingMuteState = true
+                self.readMuteState { [weak self] _ in
+                    self?.isRereadingMuteState = false
+                }
+            }
             completionBlock?(nil, .cannotChangeVolumeWhileMuted)
             return
         }
@@ -815,6 +829,9 @@ class DenonController {
         }
 
         if line.hasPrefix("Z2") {
+            DispatchQueue.main.async {
+                self.hasZone2 = true
+            }
             // Zone 2 things we handle here:
             // Z2ON, Z2OFF (power)
             // Z2NET (source)

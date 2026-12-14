@@ -298,6 +298,38 @@ final class DenonControllerTests: XCTestCase {
         XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false), 0)
     }
 
+    func testSwipingWhileMutedDoesNotQueueAMuteReadPerStep() {
+        self.connectAndLoad()
+        self.receiver.update { $0.mainMute = true }
+        self.transports[0].deliver("MUON\r")
+        self.waitUntil("muted") { self.dc.lastMute == true }
+        let readsBefore = self.transports[0].sent.filter { $0 == "MU?" }.count
+        var rejected = 0
+
+        (0..<40).forEach { step in // a swipe
+            self.dc.setVolume(46 + Double(step) * 0.5, isZone2: false) { _, error in
+                if case .some(.cannotChangeVolumeWhileMuted) = error { rejected += 1 }
+            }
+        }
+
+        self.waitUntil("all rejected") { rejected == 40 }
+        self.spin(0.2)
+        XCTAssertLessThanOrEqual(self.transports[0].sent.filter { $0 == "MU?" }.count - readsBefore, 1, "used to be one MU? and one Z2MU? per step")
+        XCTAssertEqual(self.receiver.snapshot.mainVolume, 45)
+    }
+
+    func testReceiverWithoutZone2IsNotAskedForZone2Mute() {
+        // Every Z2MU? would wait out the command timeout, after each mute toggle too.
+        self.receiver.update { $0.ignoredCommands = ["Z2?", "Z2MU?"] }
+        self.connectAndLoad()
+        var done = false
+
+        self.dc.readMuteState { _ in done = true }
+
+        self.waitUntil("read") { done }
+        XCTAssertFalse(self.transports[0].sent.contains("Z2MU?"))
+    }
+
     func testMainZonePowerEventsUpdateTheState() {
         self.connectAndLoad()
 
