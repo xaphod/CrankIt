@@ -244,9 +244,8 @@ class HomeViewController: UIViewController {
     var didEverResign = false
     @objc fileprivate func appDidBecomeActive() {
         DLog("*** became active")
-        self.denon?.lastBecameActive = Date.init()
         if !self.didEverResign { return }
-        self.denon?.readVolume()
+        self.denon?.applicationDidBecomeActive()
     }
     
     @objc fileprivate func appWillResignActive() {
@@ -256,21 +255,31 @@ class HomeViewController: UIViewController {
     
     private func startConnection() {
         DLog("HVC startConnection: calling denon.connect()")
-        denon?.connect() { (initialState) in
-            assert(Thread.current.isMainThread)
-            guard let initialState = initialState else {
-                return
-            }
-            self.updateVolume(initialState.volume, isZone2: self.zone == 2)
-            self.updateMuteState(muteState: initialState.isMuted, isZone2: self.zone == 2)
-            self.updateSource(source: initialState.source, isZone2: self.zone == 2)
-            self.updatePowerCoverView()
-        }
+        denon?.connect()
     }
-    
+
+    /// Called by DenonController each time a connection, the first one or a reconnect, has read the receiver's state.
+    func initialStateLoaded(_ initialState: DenonController.InitialState) {
+        assert(Thread.current.isMainThread)
+        // initialState holds main zone values
+        self.updateVolume(initialState.volume, isZone2: false)
+        self.updateMuteState(muteState: initialState.isMuted, isZone2: false)
+        self.updateSource(source: initialState.source, isZone2: false)
+        if let dc = self.denon {
+            if let vol = dc.zone2Volume {
+                self.updateVolume(vol, isZone2: true)
+            }
+            if let muted = dc.zone2Mute {
+                self.updateMuteState(muteState: muted, isZone2: true)
+            }
+            self.updateSource(source: dc.zone2Source, isZone2: true)
+        }
+        self.updatePowerCoverView()
+    }
+
     func connectionStateChanged(isConnected: Bool) {
         if isConnected {
-            DLog("***: hiding coverView, last active = \(abs((self.denon?.lastBecameActive ?? Date.init()).timeIntervalSinceNow))")
+            DLog("***: hiding coverView")
         }
         self.coverView.isHidden = isConnected
         self.updatePowerCoverView()
@@ -627,6 +636,9 @@ class HomeViewController: UIViewController {
         self.volumeLastDesiredInPan = result
 
         self.denon?.setVolume(result, isZone2: isZone2) { (v, err) in
+            if case .some(.superseded) = err {
+                return // a newer position from this swipe replaced it, and that one updates the bar
+            }
             if let err = err {
                 if self.denon?.verbose ?? false { DLog("pan setVolume, ERROR: \(err)") }
             }
