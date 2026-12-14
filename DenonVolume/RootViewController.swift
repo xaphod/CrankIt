@@ -8,7 +8,6 @@
 
 import UIKit
 import SwiftSSDP
-import XMLCoder
 
 let CONNECTION_DELAY = 0.3
 
@@ -211,14 +210,12 @@ extension RootViewController : SSDPDiscoveryDelegate {
                 DLog("RVC discoveredDevice: could not load XML from \(response.location), error = \(String(describing: err))")
                 return
             }
-            let decoder = XMLDecoder.init()
-            decoder.shouldProcessNamespaces = true
             do {
                 if self.verboseDiscovery {
                     DLog("RVC discoveredDevice: loaded raw XML:")
                     DLog(String.init(data: data, encoding: .utf8) ?? "could not make utf8 string!")
                 }
-                var receiver = try decoder.decode(Receiver.self, from: data)
+                var receiver = try Receiver.fromDeviceDescription(data)
                 if receiver.worksWithCrankIt {
                     receiver.ipAddress = response.location.host
                     self.receivers.append(receiver)

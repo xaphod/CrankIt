@@ -10,12 +10,12 @@ import UIKit
 
 let timeSeparator = " - "
 
-func DLog(_ format: String, _ args: CVarArg...) {
-    let formatter = DateFormatter.init()
-    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSSS"
-    let stringToLog = formatter.string(from: Date()) + timeSeparator + format
-
-    Logging.LLog(stringToLog, args)
+/// Debug builds only. In release builds the message isn't even built, so logging on hot paths (every volume step)
+/// costs nothing.
+func DLog(_ message: @autoclosure () -> String) {
+    #if DEBUG
+    Logging.LLog(Logging.timestampFormatter.string(from: Date()) + timeSeparator + message())
+    #endif
 }
 
 class Logging {
@@ -24,10 +24,17 @@ class Logging {
     private static var lineMinus3: String?
     private static var lineMinus2: String?
     private static var lineMinus1: String?
-    
-    static func LLog(_ format: String, _ args: CVarArg...) {
+
+    // DateFormatter is expensive to create; formatting with a shared one is thread safe.
+    fileprivate static let timestampFormatter: DateFormatter = {
+        let formatter = DateFormatter.init()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSSS"
+        return formatter
+    }()
+
+    static func LLog(_ format: String) {
         #if DEBUG
-        NSLog(format, args)
+        NSLog("%@", format) // never pass logged text as the format: a "%" in a received line would be read as a specifier
         DispatchQueue.main.async {
             if debugLabelAll {
                 debugLabel?.text = (debugLabel?.text ?? "") + "\n" + format

@@ -31,62 +31,68 @@ class DenonHEOSHandler {
     }
     
     @objc func didBecomeActive() {
-        guard let stream = self.dc.stream1255 else { return }
+        guard let connection = self.dc.heosConnection else { return }
         DLog("HEOSHandler didBecomeActive()")
-        self.getNowPlayingMedia(stream: stream)
+        self.getNowPlayingMedia(connection: connection)
     }
     
-    func heosStreamConnected(stream: DenonStreams) {
-        DLog("heosStreamConnected()")
-        self.getPlayers(stream: stream)
+    func heosConnected(connection: DenonConnection) {
+        DLog("heosConnected()")
+        self.getPlayers(connection: connection)
     }
     
-    func getPlayers(stream: DenonStreams) {
-        self.dc.issueCommand("heos://player/get_players", minLength: 1, responseLineRegex: nil, stream: stream) {
-            DLog("HEOSHandler getPlayers() timeout, giving up")
-        } _: { str, error in
-            guard let str = str, let data = str.data(using: .utf8), let response = try? self.decoder.decode(PayloadArrayResponse<HEOSPlayer>.self, from: data) else {
-                assert(false)
-                return
+    func getPlayers(connection: DenonConnection) {
+        connection.send("heos://player/get_players", matching: nil) { result in
+            switch result {
+            case .response(let str):
+                guard let data = str.data(using: .utf8), let response = try? self.decoder.decode(PayloadArrayResponse<HEOSPlayer>.self, from: data) else {
+                    assert(false)
+                    return
+                }
+                
+                self.pid = response.payload.first?.pid
+                guard let pid = self.pid else {
+                    return
+                }
+                DLog("HEOSHandler getPlayers() success, pid=\(pid)")
+                
+                self.getNowPlayingMedia(connection: connection)
+            case .timedOut:
+                DLog("HEOSHandler getPlayers() timeout, giving up")
+            case .failed(let error):
+                DLog("HEOSHandler getPlayers() failed - \(error)")
             }
-            
-            self.pid = response.payload.first?.pid as? Int
-            guard let pid = self.pid else {
-                return
-            }
-            DLog("HEOSHandler getPlayers() success, pid=\(pid)")
-            
-            self.getNowPlayingMedia(stream: stream)
         }
     }
     
-    func getNowPlayingMedia(stream: DenonStreams) {
+    func getNowPlayingMedia(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        self.dc.issueCommand("heos://player/get_now_playing_media?pid=\(pid)", minLength: 2, responseLineRegex: nil, stream: stream, readAfterWrite: false)
+        connection.send("heos://player/get_now_playing_media?pid=\(pid)", matching: nil, expectsResponse: false)
     }
     
-    func playPrevious(stream: DenonStreams) {
+    func playPrevious(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        self.dc.issueCommand("heos://player/play_previous?pid=\(pid)", minLength: 2, responseLineRegex: nil, stream: stream)
+        connection.send("heos://player/play_previous?pid=\(pid)", matching: nil)
     }
     
-    func playNext(stream: DenonStreams) {
+    func playNext(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        self.dc.issueCommand("heos://player/play_next?pid=\(pid)", minLength: 2, responseLineRegex: nil, stream: stream)
+        connection.send("heos://player/play_next?pid=\(pid)", matching: nil)
     }
     
-    func setPlay(stream: DenonStreams) {
+    func setPlay(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        self.dc.issueCommand("heos://player/set_play_state?pid=\(pid)&state=play", minLength: 2, responseLineRegex: nil, stream: stream)
+        connection.send("heos://player/set_play_state?pid=\(pid)&state=play", matching: nil)
     }
 
-    func setPause(stream: DenonStreams) {
+    func setPause(connection: DenonConnection) {
         guard let pid = self.pid else { return }
-        self.dc.issueCommand("heos://player/set_play_state?pid=\(pid)&state=pause", minLength: 2, responseLineRegex: nil, stream: stream)
+        connection.send("heos://player/set_play_state?pid=\(pid)&state=pause", matching: nil)
     }
 
-    func parseResponseHelper(line: String.SubSequence, stream: DenonStreams) -> Bool {
-        guard let data = String(line).data(using: .utf8), let base = try? decoder.decode(HEOSRoot.self, from: data) else {
+    // NOT ON MAIN THREAD: runs on the connection's queue
+    func parseResponseHelper(line: String, connection: DenonConnection) -> Bool {
+        guard let data = line.data(using: .utf8), let base = try? decoder.decode(HEOSRoot.self, from: data) else {
             // could be a partial line that we get more from & complete later
             // probably want to remove this log line when that's confirmed
             DLog("DenonHEOSHandler: WARNING, could not decode root: \(line)")
@@ -111,13 +117,13 @@ class DenonHEOSHandler {
                 }
                 if !didRegisterChangeEvents {
                     didRegisterChangeEvents = true
-                    self.dc.issueCommand("heos://system/register_for_change_events?enable=on", minLength: 1, responseLineRegex: nil, stream: stream, readAfterWrite: false)
+                    connection.send("heos://system/register_for_change_events?enable=on", matching: nil, expectsResponse: false)
                 }
             }
 
         case "system/register_for_change_events":
             guard let pid = self.pid else { return true }
-            self.dc.issueCommand("heos://player/get_play_state?pid=\(pid)", minLength: 1, responseLineRegex: nil, stream: stream, readAfterWrite: false)
+            connection.send("heos://player/get_play_state?pid=\(pid)", matching: nil, expectsResponse: false)
 
         case "event/player_state_changed", "player/get_play_state":
             /*
@@ -134,7 +140,7 @@ class DenonHEOSHandler {
             }
             
         case "event/player_now_playing_changed":
-            self.getNowPlayingMedia(stream: stream)
+            self.getNowPlayingMedia(connection: connection)
 
         default:
             DLog("DenonHEOSHandler: \(base.heos.command) is not yet handled")

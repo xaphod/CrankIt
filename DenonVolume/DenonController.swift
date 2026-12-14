@@ -7,7 +7,6 @@
 //
 
 import UIKit
-import Network
 import MediaPlayer
 
 typealias CommandStringResponseBlock = ((String?, CommandError?)->Void)?
@@ -23,6 +22,8 @@ enum CommandError : Error {
     case invalidInput
     case cannotChangeVolumeWhileMuted
     case tryAgain
+    /// A newer command of the same kind (a newer volume while swiping) replaced this one before it was sent.
+    case superseded
     case streamError(Error)
 }
 
@@ -40,11 +41,13 @@ class DenonController {
     #else
     let verbose = false
     #endif
-    
+
+    typealias TransportFactory = (_ host: String, _ port: UInt16, _ timing: DenonConnection.Timing) -> DenonTransport
+
     lazy var heosHandler = DenonHEOSHandler.init(dc: self)
-    
+
     weak var hvc: HomeViewController?
-    
+
     var maxAllowedSafeVolume: Double {
         get { UserDefaults.standard.value(forKey: "dc.maximumVolume") as? Double ?? 80.0 }
         set { UserDefaults.standard.set(newValue, forKey: "dc.maximumVolume") }
@@ -60,7 +63,7 @@ class DenonController {
     var lastPower: Bool? {
         didSet {
             DLog("main zone power -> \(String(describing: lastPower))")
-            
+
             // first run
             if self.lastPower == true, !UserDefaults.standard.bool(forKey: "hvc.firstRun200") {
                 UserDefaults.standard.set(true, forKey: "hvc.firstRun200")
@@ -93,14 +96,27 @@ class DenonController {
             self.hvc?.updateVolume(self.zone2Volume, isZone2: true)
         }
     }
-    var stream23: DenonStreams?
-    var stream1255: DenonStreams?
     let host: String
+    let port: UInt16
+    let heosPort: UInt16
     let receiver: Receiver
     var demoMode = false
+    /// Set to false when the UI goes away, so nothing reconnects behind its back.
     var canReconnect = true
+    /// True from the moment the TCP connection is up until it is found closed. Main thread only.
+    private(set) var isConnected = false
+
     private let queue = DispatchQueue.init(label: "com.solodigitalis.denonVolume")
-    
+    private let timing: DenonConnection.Timing
+    private let transportFactory: TransportFactory
+    private var connection: DenonConnection?
+    /// HEOS: now playing and the transport controls. Main thread only.
+    private(set) var heosConnection: DenonConnection?
+    /// Bumped by every connect(), so work started for an earlier connection can tell it is stale.
+    private var connectionGeneration = 0
+    private var reconnectWork: DispatchWorkItem?
+    private var reconnectAttempt = 0
+
     var zone2Power: Bool? {
         didSet {
             DLog("zone2Power -> \(String(describing: zone2Power))")
@@ -113,101 +129,213 @@ class DenonController {
         }
     }
     var zone2Mute: Bool?
-    var lastBecameActive = Date.init()
 
-    init(receiver: Receiver) {
+    init(receiver: Receiver, port: UInt16 = 23, heosPort: UInt16 = 1255, timing: DenonConnection.Timing = .init(), transportFactory: TransportFactory? = nil) {
         DLog("DC INIT: ipAddress = \(receiver.ipAddress!)")
         self.host = receiver.ipAddress!
+        self.port = port
+        self.heosPort = heosPort
         self.receiver = receiver
+        self.timing = timing
+        self.transportFactory = transportFactory ?? { host, port, timing in
+            NWConnectionTransport(host: host, port: port, connectTimeout: timing.connectTimeout)
+        }
     }
-    
+
     init(demoMode: Bool) {
         self.host = ""
+        self.port = 23
+        self.heosPort = 1255
         self.demoMode = true
         self.receiver = Receiver.init(ipAddress: "0.0.0.0", device: Receiver.Device.init(friendlyName: "Demo mode", manufacturer: "Demo", modelDescription: nil, modelName: nil, modelNumber: nil))
+        self.timing = .init()
+        self.transportFactory = { _, _, _ in fatalError("no transport in demo mode") }
     }
-    
+
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        self.reconnectWork?.cancel()
+        self.connection?.cancel()
+        self.heosConnection?.cancel()
         DLog("DC DEINIT")
     }
-    
+
     struct InitialState {
         var poweredOn: Bool
         var isMuted: Bool?
         var volume: Double?
         var source: InputSourceSetting?
     }
-    
+
     typealias ConnectCompletionBlock = ((InitialState?)->Void)?
-    private var connectCompletionBlock: ConnectCompletionBlock = nil
-    
-    func connect(_ completionBlock: ConnectCompletionBlock = nil) {
+
+    // MARK: - Connection lifecycle
+
+    /// Opens a new connection, replacing any current one. Once it is up and the receiver's state has been read,
+    /// `hvc.initialStateLoaded` is called; that happens again after every automatic reconnect.
+    func connect() {
         DLog("DenonController: connect()")
         guard !self.demoMode else {
-            completionBlock?(self.demoModeInitialState())
+            self.hvc?.initialStateLoaded(self.demoModeInitialState())
             return
         }
 
-        self.stream23?.disconnect()
-        self.stream1255?.disconnect()
-        self.connectCompletionBlock = completionBlock
-        self.stream23 = DenonStreams.init(host: self.host, port: 23, queue: self.queue, dc: self, commandTerminator: "\r", responseTerminator: "\r")
-        self.stream1255 = DenonStreams.init(host: self.host, port: 1255, queue: self.queue, dc: self, commandTerminator: "\n", responseTerminator: "\r\n")
+        self.reconnectWork?.cancel()
+        self.reconnectWork = nil
+        // The old connection can't call back once replaced: its callbacks check that they're still current.
+        self.connection?.cancel()
+        self.connectionGeneration += 1
+        if self.isConnected {
+            self.isConnected = false
+            self.hvc?.connectionStateChanged(isConnected: false)
+        }
+
+        let connection = DenonConnection(transport: self.transportFactory(self.host, self.port, self.timing), queue: self.queue, timing: self.timing, verbose: self.verbose) { [weak self] line in
+            _ = self?.parseResponseHelper(line: line)
+        }
+        connection.onReady = { [weak self, weak connection] in
+            guard let self = self, let connection = connection else { return }
+            self.connectionDidBecomeReady(connection)
+        }
+        connection.onClosed = { [weak self, weak connection] reason in
+            guard let self = self, let connection = connection else { return }
+            self.connection(connection, didCloseWith: reason)
+        }
+        self.connection = connection
+        connection.start()
+        self.connectHEOS()
     }
-    
-    func connectionStateChanged(stream: DenonStreams, state: NWConnection.State) {
-        switch state {
-        case .cancelled, .failed(_):
-            if stream === self.stream23 {
-                self.stream23?.dc = nil
-                self.stream23 = nil
 
-                self.hvc?.connectionStateChanged(isConnected: false)
-                if self.canReconnect {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + CONNECTION_DELAY) { [weak self] in
-                        self?.connect()
-                    }
-                }
-            } else if stream === self.stream1255 {
-                self.stream1255?.dc = nil
-                self.stream1255 = nil
-            } else {
-                return
-            }
+    /// HEOS is best effort: receivers without it refuse the connection. So it is opened along with the telnet
+    /// connection, and not retried on its own.
+    private func connectHEOS() {
+        self.heosConnection?.cancel()
+        let heosHandler = self.heosHandler // created here, on the main thread, not lazily on the connection's queue
+        weak var weakConnection: DenonConnection?
+        let connection = DenonConnection(transport: self.transportFactory(self.host, self.heosPort, self.timing), queue: self.queue, timing: self.timing, dialect: .heos, verbose: self.verbose) { [weak heosHandler] line in
+            guard let connection = weakConnection else { return }
+            _ = heosHandler?.parseResponseHelper(line: line, connection: connection)
+        }
+        weakConnection = connection
+        connection.onReady = { [weak self, weak connection] in
+            guard let self = self, let connection = connection, connection === self.heosConnection else { return }
+            self.heosHandler.heosConnected(connection: connection)
+        }
+        connection.onClosed = { [weak self, weak connection] reason in
+            guard let self = self, let connection = connection, connection === self.heosConnection else { return }
+            DLog("DC HEOS connection closed: \(reason)")
+            self.heosConnection = nil
+        }
+        self.heosConnection = connection
+        connection.start()
+    }
 
-        case .waiting(_):
-            if stream === self.stream23 {
-                self.hvc?.connectionStateChanged(isConnected: false)
-            }
+    func disconnect() {
+        DLog("DC disconnect()")
+        self.reconnectWork?.cancel()
+        self.reconnectWork = nil
+        guard !self.demoMode else {
+            return
+        }
+        self.heosConnection?.cancel()
+        self.heosConnection = nil
+        guard let connection = self.connection else {
+            return
+        }
+        connection.cancel()
+        self.connection = nil
+        self.isConnected = false
+    }
 
-        case.ready:
-            if stream === self.stream23 {
-                let completionBlock = self.connectCompletionBlock
-                self.connectCompletionBlock = nil
-                self.hvc?.connectionStateChanged(isConnected: true)
-                
-                self.readPowerAndZ2State() { (power, _) in
-                    guard let power = power else {
-                        completionBlock?(nil)
-                        return
-                    }
-                    guard power else {
-                        completionBlock?(InitialState.init(poweredOn: false, isMuted: nil, volume: nil))
-                        return
-                    }
-                    self.getInitialState(powerState: power, completionBlock)
-                }
-            } else if stream === self.stream1255 {
-                self.heosHandler.heosStreamConnected(stream: stream)
-            } else {
-                assert(false)
-            }
-
-        default: break
+    /// Call when the app comes back to the foreground.
+    ///
+    /// After a while in the background the connection may be dead without iOS having told us: the receiver went to
+    /// standby with its network off, Wi-Fi dropped, or the socket was reclaimed while the app was suspended. A live
+    /// connection answers the probe within milliseconds, so this costs nothing; a dead one is replaced straight
+    /// away instead of leaving the slider stuck.
+    func applicationDidBecomeActive() {
+        guard !self.demoMode, self.canReconnect else { return }
+        guard let connection = self.connection else {
+            DLog("DC became active while disconnected: reconnecting now")
+            self.connect()
+            return
+        }
+        guard self.isConnected else {
+            return // still connecting; it times out on its own if it can't
+        }
+        connection.verifyLiveness { [weak self, weak connection] isAlive in
+            guard let self = self, isAlive, let connection = connection, connection === self.connection else { return }
+            self.readVolume()
         }
     }
-    
+
+    private func connectionDidBecomeReady(_ connection: DenonConnection) {
+        guard connection === self.connection else { return }
+        DLog("DC connected")
+        self.isConnected = true
+        self.hvc?.connectionStateChanged(isConnected: true)
+        self.loadInitialState(generation: self.connectionGeneration)
+    }
+
+    private func connection(_ connection: DenonConnection, didCloseWith reason: DenonConnection.CloseReason) {
+        guard connection === self.connection else { return }
+        DLog("DC connection closed: \(reason)")
+        self.connection = nil
+        self.isConnected = false
+        self.hvc?.connectionStateChanged(isConnected: false)
+        self.scheduleReconnect()
+    }
+
+    private func scheduleReconnect() {
+        guard self.canReconnect, !self.demoMode, self.reconnectWork == nil else { return }
+        let delay = self.timing.reconnectDelay(attempt: self.reconnectAttempt)
+        self.reconnectAttempt += 1
+        DLog("DC reconnecting in \(delay)s (attempt \(self.reconnectAttempt))")
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.reconnectWork = nil
+            guard self.canReconnect, self.connection == nil else { return }
+            self.connect()
+        }
+        self.reconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func loadInitialState(generation: Int, attempt: Int = 1) {
+        self.readPowerAndZ2State() { [weak self] (power, _) in
+            guard let self = self, generation == self.connectionGeneration, self.isConnected else { return }
+            guard let power = power else {
+                // Unanswered. If the receiver is really gone the liveness probe closes the connection and we
+                // reconnect; otherwise ask again.
+                guard attempt < 3 else {
+                    DLog("DC loadInitialState: no power state after \(attempt) attempts")
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    self?.loadInitialState(generation: generation, attempt: attempt + 1)
+                }
+                return
+            }
+            guard power else {
+                self.initialStateLoaded(InitialState.init(poweredOn: false, isMuted: nil, volume: nil))
+                return
+            }
+            self.getInitialState(powerState: power) { [weak self] state in
+                guard let self = self, generation == self.connectionGeneration, let state = state else { return }
+                self.initialStateLoaded(state)
+            }
+        }
+    }
+
+    private func initialStateLoaded(_ state: InitialState) {
+        // Only now do we know the connection really works, so only now reset the backoff. A receiver that accepts
+        // and then hangs up straight away must not be retried in a tight loop.
+        self.reconnectAttempt = 0
+        self.hvc?.connectionStateChanged(isConnected: true)
+        self.hvc?.initialStateLoaded(state)
+    }
+
+    // MARK: - Commands
+
     private func demoModeInitialState() -> InitialState {
         self.lastSource = .init(input: .dvd, isZone2: false)
         self.lastMute = false
@@ -219,11 +347,9 @@ class DenonController {
         self.hvc?.updateSurroundMode()
         return InitialState.init(poweredOn: true, isMuted: false, volume: 50, source: self.lastSource)
     }
-    
-    // TODO: is minLength not actually used anywhere anymore? Get rid of it!
-    
+
     fileprivate func getInitialState(powerState: Bool, attempt: Int = 1, _ completionBlock: ConnectCompletionBlock) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             completionBlock?(self.demoModeInitialState())
             return
         }
@@ -237,17 +363,17 @@ class DenonController {
                     if let vol = self.lastVolume, let muted = self.lastMute, let source = self.lastSource {
                         self.hvc?.connectionStateChanged(isConnected: true)
                         completionBlock?(InitialState.init(poweredOn: powerState, isMuted: muted, volume: vol, source: source))
-                        
+
                         // after completionBlock, cuz we don't wanna wait for it
-                        self.issueCommand("MS?", minLength: 3, responseLineRegex: "MS.+", stream: stream, timeoutBlock: {
+                        self.issueCommand("MS?", responseLineRegex: "MS.+", timeoutBlock: {
                             self.readMultiEQState()
                         }) { (_, _) in
                             self.readMultiEQState()
                         }
                         return
                     }
-                    if self.stream23?.connection.state == .ready, attempt <= 3 {
-                        DLog("DC getInitialState: failed, connection.state=ready, will retry...")
+                    if self.isConnected, attempt <= 3 {
+                        DLog("DC getInitialState: failed, still connected, will retry...")
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                             self?.getInitialState(powerState: powerState, attempt: attempt+1, completionBlock)
                         }
@@ -259,39 +385,14 @@ class DenonController {
             }
         }
     }
-    
-    func disconnectAll() {
-        DLog("DC disconnectAll()")
-        self.stream23?.disconnect()
-        self.stream23 = nil
-        self.stream1255?.disconnect()
-        self.stream1255 = nil
-    }
-    
-    fileprivate func disconnect(stream: DenonStreams) {
-        guard !self.demoMode else {
-            return
-        }
-        if stream === self.stream23 {
-            DLog("DC disconnect() stream23")
-            self.stream23?.disconnect()
-            self.stream23 = nil
-        } else if stream === self.stream1255 {
-            DLog("DC disconnect() stream1255")
-            self.stream1255?.disconnect()
-            self.stream1255 = nil
-        } else {
-            stream.disconnect()
-        }
-    }
 
     func readMultiEQState(_ completionBlock: CommandNoResponseBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             completionBlock?(nil)
             return
         }
 
-        self.issueCommand("PSMULTEQ: ?", minLength: 10, responseLineRegex: "PSMULTEQ:.+", stream: stream, timeoutBlock: {
+        self.issueCommand("PSMULTEQ: ?", responseLineRegex: "PSMULTEQ:.+", timeoutBlock: {
             completionBlock?(.tryAgain)
         }) { (str, err) in
             guard let _ = str else {
@@ -301,14 +402,14 @@ class DenonController {
             completionBlock?(nil)
         }
     }
-    
+
     func readSourceState(_ completionBlock: CommandNoResponseBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             completionBlock?(nil)
             return
         }
 
-        self.issueCommand("SI?", minLength: 4, responseLineRegex: "SI.+", stream: stream, timeoutBlock: {
+        self.issueCommand("SI?", responseLineRegex: "SI.+", timeoutBlock: {
             completionBlock?(.tryAgain)
         }) { (str, err) in
             guard let _ = str else {
@@ -320,19 +421,19 @@ class DenonController {
     }
 
     func readPowerAndZ2State(_ completionBlock: CommandBoolResponseBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             completionBlock?(true, nil)
             return
         }
 
-        self.issueCommand("ZM?", minLength: 4, responseLineRegex: #"(ZMON)|(ZMOFF)|(PWSTANDBY)"#, stream: stream, timeoutBlock: {
+        self.issueCommand("ZM?", responseLineRegex: #"(ZMON)|(ZMOFF)|(PWSTANDBY)"#, timeoutBlock: {
             completionBlock?(self.lastPower, nil)
         }) { (pwstr, err) in
             guard let pwstr = pwstr else {
                 completionBlock?(nil, err ?? CommandError.noDataReturned)
                 return
             }
-            
+
             let work = {
                 if pwstr.hasPrefix("ZMON") {
                     self.lastPower = true
@@ -344,7 +445,7 @@ class DenonController {
                     completionBlock?(nil, .dataReturnedNotUnderstood)
                 }
             }
-            
+
             // these are processed as events in parseResponseHelper() below
             // PW? actually does yield Z2ON when zone 2 is on, but, Z2? gets the rest of the zone2 info; example response:
             /*
@@ -354,25 +455,22 @@ class DenonController {
              SVON
              */
             // Note: Z201 means "zone 2 volume is currently set to 01"
-            self.issueCommand("Z2?", minLength: 4, responseLineRegex: nil, stream: stream, timeoutBlock: {
+            self.issueCommand("Z2?", responseLineRegex: nil, timeoutBlock: {
                 work()
             }) { (_, _) in
                 work()
             }
         }
     }
-    
+
     func setPowerToStandby() {
-        guard let stream = self.stream23 else {
-            return
-        }
-        self.issueCommand("PWSTANDBY", minLength: 4, responseLineRegex: #"PWSTANDBY.*"#, stream: stream, timeoutBlock: {
+        self.issueCommand("PWSTANDBY", responseLineRegex: #"PWSTANDBY.*"#, timeoutBlock: {
         }) { (_, _) in
         }
     }
-    
+
     func togglePowerState(isZone2: Bool, _ completionBlock: ConnectCompletionBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             self.lastPower = !(self.lastPower!)
             completionBlock?(nil)
             return
@@ -387,7 +485,7 @@ class DenonController {
 
         // Turning OFF
         if powerState {
-            self.issueCommand(isZone2 ? "Z2OFF" : "ZMOFF", minLength: 4, responseLineRegex: isZone2 ? #"Z2OFF.*"# :  #"ZMOFF.*"#, stream: stream, timeoutBlock: {
+            self.issueCommand(isZone2 ? "Z2OFF" : "ZMOFF", responseLineRegex: isZone2 ? #"Z2OFF.*"# :  #"ZMOFF.*"#, timeoutBlock: {
                 completionBlock?(nil)
             }) { (str, error) in
                 DispatchQueue.main.asyncAfter(deadline: .now() + CONNECTION_DELAY) { [weak self] in
@@ -404,7 +502,7 @@ class DenonController {
         }
 
         // Turning ON
-        self.issueCommand(isZone2 ? "Z2ON" : "ZMON", minLength: 4, responseLineRegex: isZone2 ? #"Z2ON.*"# : #"ZMON.*"#, timeoutTime: 3.9, stream: stream, timeoutBlock: {
+        self.issueCommand(isZone2 ? "Z2ON" : "ZMON", responseLineRegex: isZone2 ? #"Z2ON.*"# : #"ZMON.*"#, timeoutTime: 3.9, timeoutBlock: {
             completionBlock?(nil)
         }) { (str, error) in
             guard let _ = str else {
@@ -423,20 +521,20 @@ class DenonController {
     }
 
     func readMuteState(_ completionBlock: CommandNoResponseBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             completionBlock?(nil)
             return
         }
 
-        self.issueCommand("MU?", minLength: 4, responseLineRegex: #"(MUON)|(MUOFF)"#, stream: stream, timeoutBlock: {
+        self.issueCommand("MU?", responseLineRegex: #"(MUON)|(MUOFF)"#, timeoutBlock: {
             completionBlock?(.tryAgain)
         }) { (str, err) in
             guard let _ = str else {
                 completionBlock?(err ?? CommandError.noDataReturned)
                 return
             }
-            
-            self.issueCommand("Z2MU?", minLength: 4, responseLineRegex: nil, stream: stream, timeoutBlock: {
+
+            self.issueCommand("Z2MU?", responseLineRegex: nil, timeoutBlock: {
                 completionBlock?(nil)
             }) { _, _ in
                 // response is handled in parseResponseHelper() below
@@ -444,9 +542,9 @@ class DenonController {
             }
         }
     }
-    
+
     func toggleMuteState(isZone2: Bool, _ completionBlock: CommandNoResponseBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             self.lastMute = !(self.lastMute!)
             completionBlock?(nil)
             return
@@ -462,7 +560,7 @@ class DenonController {
         if isZone2 {
             cmd = "Z2\(cmd)"
         }
-        self.issueCommand(cmd, minLength: 4, responseLineRegex: "\(cmd).*", stream: stream, timeoutBlock: {
+        self.issueCommand(cmd, responseLineRegex: "\(cmd).*", timeoutBlock: {
             completionBlock?(nil)
         }) { (str, error) in
             guard let _ = str else {
@@ -477,15 +575,15 @@ class DenonController {
             completionBlock?(nil)
         }
     }
-    
+
     // VOLUME: "80" is 0dB
     func readVolume(_ completionBlock: CommandNoResponseBlock = nil) {
-        guard !self.demoMode, let stream = self.stream23 else {
+        guard !self.demoMode else {
             completionBlock?(nil)
             return
         }
-        
-        self.issueCommand("MV?", minLength: 4, responseLineRegex: #"MV(?!MAX).*"#, stream: stream, timeoutBlock: {
+
+        self.issueCommand("MV?", responseLineRegex: #"MV(?!MAX).*"#, timeoutBlock: {
             completionBlock?(.tryAgain)
         }) { (str, err) in
             guard let _ = str else {
@@ -495,26 +593,26 @@ class DenonController {
             completionBlock?(nil)
         }
     }
-    
+
     func setVolume(volumeBetween0and1: Float, isZone2: Bool, _ completionBlock: CommandDoubleResponseBlock = nil) {
         // translate 0...1 to minimumVolume...maxAllowedSafeVolume
         let volume = (Double(volumeBetween0and1) * (maxAllowedSafeVolume - minimumVolume)) + minimumVolume
         self.setVolume(volume, isZone2: isZone2, completionBlock)
     }
-    
+
     // Expects whole values from 0...volumeMax only!
     func setVolume(_ volumeDouble: Double, isZone2: Bool, _ completionBlock: CommandDoubleResponseBlock = nil) {
-        guard (0...98).contains(volumeDouble), let stream = self.stream23 else {
+        guard (0...98).contains(volumeDouble) else {
             completionBlock?(nil, .invalidInput)
             return
         }
-        
+
         guard !self.demoMode else {
             self.lastVolume = volumeDouble
             completionBlock?(volumeDouble, nil)
             return
         }
-        
+
         let muteBool = isZone2 ? self.zone2Mute : self.lastMute
         if muteBool == true {
             self.readMuteState()
@@ -530,7 +628,7 @@ class DenonController {
             }
             return
         }
-        
+
         let val: String
         if isZone2 || floor(volumeDouble) == volumeDouble {
             val = String(format: "%02d", Int(volumeDouble))
@@ -539,7 +637,8 @@ class DenonController {
             val = String(format: "%02d5", Int(volumeDouble))
         }
 
-        self.issueCommand("\(isZone2 ? "Z2" : "MV")\(val)", canQueue: false, minLength: 2, responseLineRegex: isZone2 ? #"Z2(?!ON)[0-9]{2,3}.*"# : #"MV(?!MAX).*"#, stream: stream, timeoutBlock: {
+        // Volume changes don't queue up behind each other while swiping: a newer one replaces one not yet sent.
+        self.issueCommand("\(isZone2 ? "Z2" : "MV")\(val)", coalesceKey: isZone2 ? "volume.z2" : "volume.main", responseLineRegex: isZone2 ? #"Z2(?!ON)[0-9]{2,3}.*"# : #"MV(?!MAX).*"#, timeoutBlock: {
             completionBlock?(nil, .tryAgain) // don't report old values here since changing so fast
         }) { (str, err) in
             DLog("DC setVolume(\(volumeDouble)): (\(val)) -> \(str ?? "nil") for zone \(isZone2 ? "2" : "1")")
@@ -560,38 +659,46 @@ class DenonController {
             completionBlock?(dbl, nil)
         }
     }
-    
-    func issueCommand(_ command: String, canQueue: Bool = true, minLength: Int, responseLineRegex: String?, timeoutTime: TimeInterval = DenonStreams.TIMEOUT_TIME, stream: DenonStreams, readAfterWrite: Bool = true, timeoutBlock: (()->Void)? = nil, _ completionBlock: CommandStringResponseBlock = nil) {
+
+    /// Sends `command` and calls exactly one of `timeoutBlock` (no response in time) or `completionBlock`
+    /// (a response, or an error), exactly once, on the main thread.
+    ///
+    /// - Parameters:
+    ///   - coalesceKey: See `DenonConnection.send`.
+    ///   - responseLineRegex: Matched at the start of a received line. nil accepts the next line received.
+    func issueCommand(_ command: String, coalesceKey: String? = nil, responseLineRegex: String?, timeoutTime: TimeInterval? = nil, timeoutBlock: @escaping ()->Void, _ completionBlock: CommandStringResponseBlock) {
         guard !self.demoMode else {
             completionBlock?(responseLineRegex, nil)
             return
         }
 
-        if self.verbose { DLog("DC\(stream.port) \(command.filter({ !$0.isWhitespace }))") }
-        
-        let tBlock = {
-            DLog("DC\(stream.port) issueCommand: \(command) TIMED OUT")
-            timeoutBlock?()
+        guard let connection = self.connection, self.isConnected else {
+            // Make sure a connection is on its way, so trying again can work.
+            if self.connection == nil {
+                self.scheduleReconnect()
+            }
+            completionBlock?(nil, .noStream)
+            return
         }
 
-        stream.writeAndRead((command + String(stream.commandTerminator)).data(using: .ascii)!, canQueue: canQueue, timeoutTime: timeoutTime, timeoutBlock: tBlock, minLength: minLength, responseLineRegex: responseLineRegex, readAfterWrite: readAfterWrite) { (str, error) in
-            if let error = error {
-                DLog("DC\(stream.port) issueCommand: ERROR writing, disconnecting - \(error)")
-                self.disconnect(stream: stream)
-                completionBlock?(nil, .streamError(error))
-                return
-            }
+        if self.verbose { DLog("DC \(command.filter({ !$0.isWhitespace }))") }
 
-            if let str = str {
-                if self.verbose { DLog("DC\(stream.port) \(command.filter({ !$0.isWhitespace })) -> \(str.replacingOccurrences(of: "\r", with: "/"))") }
-                completionBlock?(str, nil)
-                return
+        connection.send(command, matching: responseLineRegex, timeout: timeoutTime, coalesceKey: coalesceKey) { [weak self] result in
+            switch result {
+            case .response(let line):
+                if self?.verbose == true { DLog("DC \(command.filter({ !$0.isWhitespace })) -> \(line)") }
+                completionBlock?(line, nil)
+            case .timedOut:
+                DLog("DC issueCommand: \(command) TIMED OUT")
+                timeoutBlock()
+            case .failed(let error):
+                if self?.verbose == true { DLog("DC issueCommand: \(command) failed - \(error)") }
+                completionBlock?(nil, error)
             }
-            DLog("DC\(stream.port) issueCommand: ERROR on readLine, disconnecting")
-            self.disconnect(stream: stream)
-            completionBlock?(nil, .noDataReturned)
         }
     }
+
+    private static let volumeRegex = try! NSRegularExpression(pattern: #"(?:Z2|MV)(?:MAX){0,1} ?([0-9]{2,3}).*"#, options: [])
 
     func volumeFromString(_ str: String) -> Double? {
         guard (str.hasPrefix("MV") || str.hasPrefix("Z2")), str.count >= 4 else {
@@ -599,34 +706,22 @@ class DenonController {
             return nil
         }
         // Range: 00, 005 .... 10, 105, ... 98 (max)
-        
-        let regex = try? NSRegularExpression(pattern: #"(?:Z2|MV)(?:MAX){0,1} ?([0-9]{2,3}).*"#, options: [])
+
         let nsrange = NSRange(str.startIndex..<str.endIndex, in: str)
         var dbl: Double?
-        regex?.enumerateMatches(in: str, options: [], range: nsrange) { (match, _, stop) in
-            guard let match = match else { return }
-
-            // the whole string itself is the first match range
-            if match.numberOfRanges == 2, let firstCaptureRange = Range(match.range(at: 1), in: str) {
-                let matchStr = String(str[firstCaptureRange])
-                
-                dbl = matchStr.count == 3 ? (Double(matchStr)! / 10.0) : Double(matchStr)
-                stop.pointee = true
-            }
+        // the whole string itself is the first match range
+        if let match = DenonController.volumeRegex.firstMatch(in: str, options: [], range: nsrange), match.numberOfRanges == 2, let firstCaptureRange = Range(match.range(at: 1), in: str) {
+            let matchStr = String(str[firstCaptureRange])
+            dbl = matchStr.count == 3 ? (Double(matchStr)! / 10.0) : Double(matchStr)
         }
         if self.verbose { DLog("DC volumeFromString: \(str) -> \(dbl ?? -999)") }
-        
+
         return dbl
     }
-    
+
     // handle side-effects of parsing output that wasn't asked for
     // NOT ON MAIN THREAD
-    func parseResponseHelper(line: String.SubSequence, stream: DenonStreams) -> Bool {
-        // HEOS
-        if line.hasPrefix("{\"heos\"") {
-            return self.heosHandler.parseResponseHelper(line: line, stream: stream)
-        }
-        
+    func parseResponseHelper(line: String) -> Bool {
         // new: handle power state changes
         if line.hasPrefix("PWSTANDBY") {
             DispatchQueue.main.async {
@@ -643,14 +738,27 @@ class DenonController {
             }
             return true
         }
-        
+        // Main zone switched on or off, from the remote for example. Also the answer to ZM?, the liveness probe,
+        // so only tell the UI when it's an actual change.
+        if line.hasPrefix("ZMON") || line.hasPrefix("ZMOFF") {
+            let isOn = line.hasPrefix("ZMON")
+            DispatchQueue.main.async {
+                let changed = self.lastPower != nil && self.lastPower != isOn
+                self.lastPower = isOn
+                if changed {
+                    self.hvc?.powerStateDidUpdate()
+                }
+            }
+            return true
+        }
+
         if line.hasPrefix("Z2") {
             // Zone 2 things we handle here:
             // Z2ON, Z2OFF (power)
             // Z2NET (source)
             // Z201 (volume)
             // Z2MUON, Z2MUOFF (mute)
-            
+
             if line.hasPrefix("Z2ON") {
                 DispatchQueue.main.async {
                     self.zone2Power = true
@@ -666,7 +774,7 @@ class DenonController {
                 return true
             }
 
-            if let newSource = InputSourceSetting.init(str: String(line)) {
+            if let newSource = InputSourceSetting.init(str: line) {
                 DispatchQueue.main.async {
                     self.zone2Source = newSource // has didSet
                 }
@@ -689,20 +797,20 @@ class DenonController {
             }
 
             // Z2 volume is expected to be in format Z201...Z298
-            if let vol = self.volumeFromString(String(line)) {
+            if let vol = self.volumeFromString(line) {
                 DispatchQueue.main.async {
                     self.zone2Volume = vol
                     self.hvc?.updateVolume(vol, isZone2: true)
                 }
                 return true
             }
-            
+
             // unhandled Z2 command
             return false
         }
         if line.hasPrefix("MVMAX") {
             DispatchQueue.main.async {
-                let maxVol = self.volumeFromString(String(line))
+                let maxVol = self.volumeFromString(line)
                 if let maxVol = maxVol {
                     self.volumeMax = maxVol
                 }
@@ -711,12 +819,12 @@ class DenonController {
         }
         if line.hasPrefix("SI") {
             DispatchQueue.main.async {
-                if let newSource = InputSourceSetting.init(str: String(line)) {
+                if let newSource = InputSourceSetting.init(str: line) {
                     self.lastSource = newSource
                 } else {
                     var source = InputSourceSetting.init(input: .unknown, isZone2: false)
                     let index = line.index(line.startIndex, offsetBy: 2)
-                    source.code = String(line)
+                    source.code = line
                     source.displayLong = String(line.suffix(from: index))
                     source.displayShort = String(line.suffix(from: index).prefix(4))
                     self.lastSource = source // has didSet
@@ -738,7 +846,7 @@ class DenonController {
         }
         if line.hasPrefix("MV") && !line.hasPrefix("MVMAX") {
             DispatchQueue.main.async {
-                let vol = self.volumeFromString(String(line))
+                let vol = self.volumeFromString(line)
                 self.lastVolume = vol
                 self.hvc?.updateVolume(vol, isZone2: false)
             }
@@ -746,10 +854,9 @@ class DenonController {
         }
         if line.hasPrefix("MU") {
             DispatchQueue.main.async {
-                let str = String(line)
-                if str.hasPrefix("MUON") {
+                if line.hasPrefix("MUON") {
                     self.lastMute = true
-                } else if str.hasPrefix("MUOFF") {
+                } else if line.hasPrefix("MUOFF") {
                     self.lastMute = false
                 } else {
                     assert(false)
@@ -758,14 +865,14 @@ class DenonController {
             }
             return true
         }
-        if line.hasPrefix("PSMULTEQ:"), let eq = MultiEQSetting.init(str: String(line)) {
+        if line.hasPrefix("PSMULTEQ:"), let eq = MultiEQSetting.init(str: line) {
             DispatchQueue.main.async {
                 self.lastEQ = eq
                 self.hvc?.updateSurroundMode()
             }
             return true
         }
-        
+
         return false
     }
 }

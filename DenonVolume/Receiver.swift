@@ -7,9 +7,17 @@
 //
 
 import Foundation
+import XMLCoder
 
 // Used by discovery. Note that the parser does NOT expect the top-level <root> to be included here
 struct Receiver : Codable {
+    /// Reads the UPnP device description that discovery fetches from each device.
+    static func fromDeviceDescription(_ xml: Data) throws -> Receiver {
+        let decoder = XMLDecoder.init()
+        decoder.shouldProcessNamespaces = true
+        return try decoder.decode(Receiver.self, from: xml)
+    }
+
     var worksWithCrankIt: Bool {
         self.device.manufacturer.caseInsensitiveCompare("Denon") == .orderedSame
         || self.device.manufacturer.caseInsensitiveCompare("Marantz") == .orderedSame
