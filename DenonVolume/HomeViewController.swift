@@ -10,10 +10,13 @@ import UIKit
 import SDWebImage
 
 class HomeViewController: UIViewController {
+    /// The zone the buttons (on screen and the phone's) control. Setting it also updates the zone segment, so
+    /// the two can't disagree.
     var zone: Int {
         get { AppDelegate.shared.zone }
         set {
             AppDelegate.shared.zone = newValue
+            self.zoneSegment.selectedSegmentIndex = newValue == 2 ? 0 : 1
             self.multiEqButton.isEnabled = newValue == 1
             self.updateSource(source: newValue == 2 ? self.denon?.zone2Source : self.denon?.lastSource, isZone2: newValue == 2)
         }
@@ -202,6 +205,9 @@ class HomeViewController: UIViewController {
         self.setColors()
         self.limitButton.alpha = 0
         self.limitLineView.alpha = 0
+        // The zone outlives this screen (it's in AppDelegate) while the segment always loads on the main zone:
+        // start every receiver on the main zone.
+        self.zone = 1
     }
     
     override func viewWillAppear(_ animated: Bool) {
@@ -580,12 +586,10 @@ class HomeViewController: UIViewController {
     }
     
     @IBAction func handleZ2BGTap(_ sender: UITapGestureRecognizer) {
-        self.zoneSegment.selectedSegmentIndex = 0
         self.zone = 2
     }
     
     @IBAction func handleZ1BGTap(_ sender: UITapGestureRecognizer) {
-        self.zoneSegment.selectedSegmentIndex = 1
         self.zone = 1
     }
     
