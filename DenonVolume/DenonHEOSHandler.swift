@@ -178,9 +178,11 @@ class DenonHEOSHandler {
             guard heos.isSuccess, isAboutOurPlayer, let nowPlaying = (try? self.decoder.decode(PayloadSingleResponse<NowPlayingMedia>.self, from: data))?.payload else {
                 return
             }
+            // No artist (a station, an input): show the station there, unless it's already standing in for the song.
+            let artist = nowPlaying.artist ?? (nowPlaying.song != nil ? nowPlaying.station : nil)
             var userInfo: [AnyHashable : Any] = [
                 NowPlayingMediaNotificationKeys.song: HEOSCommand.decode(nowPlaying.song ?? nowPlaying.station ?? ""),
-                NowPlayingMediaNotificationKeys.artist: HEOSCommand.decode(nowPlaying.artist ?? ""),
+                NowPlayingMediaNotificationKeys.artist: HEOSCommand.decode(artist ?? ""),
             ]
             if let urlStr = nowPlaying.image_url, let url = URL.init(string: urlStr) {
                 userInfo[NowPlayingMediaNotificationKeys.mediaUrl] = url

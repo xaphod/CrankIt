@@ -61,6 +61,7 @@ final class FakeReceiver {
         var heosPlayState = "play"
         var heosSong = "Didn't Cha Know"
         var heosArtist: String? = "Erykah Badu"
+        var heosStation: String?
         /// false: like a radio station that can only play and stop.
         var heosCanPause = true
     }
@@ -148,7 +149,8 @@ final class FakeReceiver {
             return [heos("player/get_players", "", payload: "[" + players.joined(separator: ", ") + "]")]
         case "heos://player/get_now_playing_media?pid=\(pid)":
             let artist = state.heosArtist.map { #""artist": "\#($0)", "# } ?? ""
-            return [heos("player/get_now_playing_media", "pid=\(pid)", payload: #"{"type": "station", "song": "\#(state.heosSong)", "album": "Mama's Gun", \#(artist)"image_url": "", "mid": "1", "qid": 1, "sid": 4}"#)]
+            let station = state.heosStation.map { #""station": "\#($0)", "# } ?? ""
+            return [heos("player/get_now_playing_media", "pid=\(pid)", payload: #"{"type": "station", "song": "\#(state.heosSong)", "album": "Mama's Gun", \#(artist)\#(station)"image_url": "", "mid": "1", "qid": 1, "sid": 4}"#)]
         case "heos://system/register_for_change_events?enable=on":
             return [heos("system/register_for_change_events", "enable=on")]
         case "heos://player/get_play_state?pid=\(pid)":

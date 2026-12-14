@@ -126,6 +126,21 @@ final class HEOSTests: XCTestCase {
         wait(for: [updated], timeout: 3)
     }
 
+    func testStationStandsInForAMissingArtist() {
+        self.receiver.update {
+            $0.heosArtist = nil
+            $0.heosStation = "TuneIn"
+        }
+        let updated = expectation(forNotification: .nowPlayingChanged, object: nil) { notification in
+            notification.userInfo?[NowPlayingMediaNotificationKeys.song] as? String == "Didn't Cha Know"
+                && notification.userInfo?[NowPlayingMediaNotificationKeys.artist] as? String == "TuneIn"
+        }
+
+        self.dc.connect()
+
+        wait(for: [updated], timeout: 3)
+    }
+
     func testPercentEncodedTextIsDecoded() {
         self.receiver.update { $0.heosSong = "Rock %26 Roll %3D 100%25" }
         let updated = expectation(forNotification: .nowPlayingChanged, object: nil) { notification in
