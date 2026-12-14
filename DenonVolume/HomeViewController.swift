@@ -235,8 +235,15 @@ class HomeViewController: UIViewController {
         super.traitCollectionDidChange(previousTraitCollection)
         guard UIApplication.shared.applicationState != .background else { return }
         self.setColors()
-        self.updateMuteState(isZone2: false)
-        self.updateMuteState(isZone2: true)
+        // Re-apply the known mute state's colors. Without a state, updateMuteState asks the receiver, and the
+        // traits change on every trip to the background and back: that put a read in front of the connection
+        // check when coming back.
+        if let muted = self.denon?.lastMute {
+            self.updateMuteState(muteState: muted, isZone2: false)
+        }
+        if let muted = self.denon?.zone2Mute {
+            self.updateMuteState(muteState: muted, isZone2: true)
+        }
     }
     
     override func viewDidLayoutSubviews() {
