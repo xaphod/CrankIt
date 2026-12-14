@@ -223,7 +223,9 @@ final class DenonConnection {
             guard !line.isEmpty else { continue }
             self.process(line: line)
         }
-        if self.partialLine.count > 4096 {
+        // Only a guard against garbage without line ends: a HEOS answer (get_players in a big HEOS household) can
+        // run to several KB, and arrives in pieces.
+        if self.partialLine.count > 65536 {
             DLog("DenonConnection: \(self.partialLine.count) bytes without a line end, dropping them")
             self.partialLine.removeAll()
         }
