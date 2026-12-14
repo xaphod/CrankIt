@@ -59,6 +59,18 @@ class DenonController {
         set { UserDefaults.standard.set(newValue, forKey: "dc.minimumVolume")}
     }
 
+    /// A volume typed into the settings: 0...98, in steps of 0.5. Accepts a decimal comma, which is what the
+    /// decimal keypad offers in many locales.
+    static func volumeSetting(from text: String?) -> Double? {
+        guard let text = text?.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."),
+              let value = Double(text)?.round(nearest: 0.5),
+              (0...98).contains(value)
+        else {
+            return nil
+        }
+        return value
+    }
+
     var lastEQ: MultiEQSetting?
     var lastPower: Bool? {
         didSet {

@@ -265,6 +265,20 @@ final class DenonControllerTests: XCTestCase {
         XCTAssertEqual(self.dc.lastPower, false, "PWON used to mark the main zone on")
     }
 
+    func testVolumeSettingsAcceptADecimalCommaAndStayInRange() {
+        XCTAssertEqual(DenonController.volumeSetting(from: "45"), 45)
+        XCTAssertEqual(DenonController.volumeSetting(from: "45,5"), 45.5, "the decimal keypad's separator in many locales")
+        XCTAssertEqual(DenonController.volumeSetting(from: " 45.5 "), 45.5)
+        XCTAssertEqual(DenonController.volumeSetting(from: "45.3"), 45.5, "rounded to the receiver's 0.5 steps")
+        XCTAssertEqual(DenonController.volumeSetting(from: "0"), 0)
+        XCTAssertEqual(DenonController.volumeSetting(from: "98"), 98)
+        XCTAssertNil(DenonController.volumeSetting(from: "98.5"))
+        XCTAssertNil(DenonController.volumeSetting(from: "-1"))
+        XCTAssertNil(DenonController.volumeSetting(from: "loud"))
+        XCTAssertNil(DenonController.volumeSetting(from: ""))
+        XCTAssertNil(DenonController.volumeSetting(from: nil))
+    }
+
     func testMainZonePowerEventsUpdateTheState() {
         self.connectAndLoad()
 

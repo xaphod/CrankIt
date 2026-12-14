@@ -142,15 +142,13 @@ extension HomeViewController {
         }
         alert.addAction(UIAlertAction.init(title: "Cancel", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction.init(title: "OK", style: .default, handler: { (_) in
-            guard let str = alert.textFields?[0].text, let val = Double(str)?.round(nearest: 0.5) else {
+            guard let val = DenonController.volumeSetting(from: alert.textFields?[0].text) else {
+                self.showVolumeSettingError("That's not a number between 0 and 98. Please try again.") { self.changeVolumeLimit() }
                 return
             }
-            guard val >= 0 && val <= 98 else {
-                let failAlert = UIAlertController.init(title: "Oops", message: "That's not a number between 0 and 98. Please try again.", preferredStyle: .alert)
-                failAlert.addAction(UIAlertAction.init(title: "OK", style: .default, handler: { (_) in
-                    self.changeVolumeLimit()
-                }))
-                self.present(failAlert, animated: true, completion: nil)
+            // The swipe range runs from the minimum to the limit.
+            if let minimum = self.denon?.minimumVolume, val <= minimum {
+                self.showVolumeSettingError("The volume limit has to be above the minimum volume (\(minimum)).") { self.changeVolumeLimit() }
                 return
             }
             
@@ -173,29 +171,36 @@ extension HomeViewController {
         }
         alert.addAction(UIAlertAction.init(title: "Cancel", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction.init(title: "OK", style: .default, handler: { (_) in
-            if let str = alert.textFields?[0].text, let val = Double(str)?.round(nearest: 0.5) {
-                guard val >= 0 && val <= 98 else {
-                    let failAlert = UIAlertController.init(title: "Oops", message: "That's not a number between 0 and 98. Please try again.", preferredStyle: .alert)
-                    failAlert.addAction(UIAlertAction.init(title: "OK", style: .default, handler: { (_) in
-                        self.changePreset(key: key)
-                    }))
-                    self.present(failAlert, animated: true, completion: nil)
-                    return
-                }
-                
-                switch (key) {
-                case "low": self.lowPreset = val
-                case "medium": self.medPreset = val
-                case "high": self.highPreset = val
-                case "minimum":
-                    self.denon?.minimumVolume = val
-                    self.updateVolume(self.denon?.lastVolume, isZone2: self.zone == 2)
+            guard let val = DenonController.volumeSetting(from: alert.textFields?[0].text) else {
+                self.showVolumeSettingError("That's not a number between 0 and 98. Please try again.") { self.changePreset(key: key) }
+                return
+            }
+            // The swipe range runs from the minimum to the limit.
+            if key == "minimum", let limit = self.denon?.maxAllowedSafeVolume, val >= limit {
+                self.showVolumeSettingError("The minimum volume has to be below the volume limit (\(limit)).") { self.changePreset(key: key) }
+                return
+            }
+            
+            switch (key) {
+            case "low": self.lowPreset = val
+            case "medium": self.medPreset = val
+            case "high": self.highPreset = val
+            case "minimum":
+                self.denon?.minimumVolume = val
+                self.updateVolume(self.denon?.lastVolume, isZone2: self.zone == 2)
 
-                default: break
-                }
+            default: break
             }
         }))
         self.present(alert, animated: true, completion: nil)
+    }
+
+    private func showVolumeSettingError(_ message: String, tryAgain: @escaping () -> Void) {
+        let failAlert = UIAlertController.init(title: "Oops", message: message, preferredStyle: .alert)
+        failAlert.addAction(UIAlertAction.init(title: "OK", style: .default, handler: { (_) in
+            tryAgain()
+        }))
+        self.present(failAlert, animated: true, completion: nil)
     }
     
     func showTips() {
