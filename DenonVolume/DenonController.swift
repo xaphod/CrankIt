@@ -84,13 +84,15 @@ class DenonController {
         }
     }
     var lastVolume: Double?
-    var lastVolumeBetween0and1: Double? {
-        guard let lastVolume = self.lastVolume else { return nil }
-        guard lastVolume <= self.volumeMax, self.volumeMax > 0 else {
-            assert(false)
+    /// A zone's volume where the phone's volume slider would show it: the minimum volume is 0, the limit 1.
+    /// Clamped, since the phone's slider can't go beyond either end, while the receiver can (a preset above the
+    /// limit, listening below the minimum).
+    func volumeBetween0and1(isZone2: Bool) -> Double? {
+        guard let volume = isZone2 ? self.zone2Volume : self.lastVolume, self.maxAllowedSafeVolume > self.minimumVolume else {
             return nil
         }
-        return (lastVolume - minimumVolume) / (maxAllowedSafeVolume - minimumVolume)
+        let value = (volume - self.minimumVolume) / (self.maxAllowedSafeVolume - self.minimumVolume)
+        return min(1, max(0, value))
     }
     var lastMute: Bool?
     var lastSource: InputSourceSetting? {

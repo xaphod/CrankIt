@@ -60,7 +60,8 @@ class AudioController {
             }
             self.lastVolumeButtonPress = Date.init()
 
-            if let lastVolume = denon.lastVolumeBetween0and1, abs(lastVolume - Double(av.outputVolume)) > 0.15 {
+            // The zone the buttons control: comparing with the main zone's volume made zone 2 jump to it.
+            if let lastVolume = denon.volumeBetween0and1(isZone2: AppDelegate.shared.zone == 2), abs(lastVolume - Double(av.outputVolume)) > 0.15 {
                 var nextVal = Float(lastVolume)
                 if self.ignoredFirstObserverOld {
                     if let oldVal = change.oldValue {

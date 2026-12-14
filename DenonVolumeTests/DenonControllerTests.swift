@@ -279,6 +279,25 @@ final class DenonControllerTests: XCTestCase {
         XCTAssertNil(DenonController.volumeSetting(from: nil))
     }
 
+    func testHardwareButtonVolumeIsPerZoneAndStaysInTheSliderRange() {
+        self.connectAndLoad() // main zone 45, zone 2 40
+        self.dc.minimumVolume = 30
+        self.dc.maxAllowedSafeVolume = 80
+        defer {
+            UserDefaults.standard.removeObject(forKey: "dc.minimumVolume")
+            UserDefaults.standard.removeObject(forKey: "dc.maximumVolume")
+        }
+
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false)!, 0.3, accuracy: 0.0001)
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: true)!, 0.2, accuracy: 0.0001, "zone 2's own volume, not the main zone's")
+
+        // Above the limit (a preset can go there) or below the minimum: the phone's slider only goes from 0 to 1.
+        self.dc.lastVolume = 90
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false), 1)
+        self.dc.lastVolume = 20
+        XCTAssertEqual(self.dc.volumeBetween0and1(isZone2: false), 0)
+    }
+
     func testMainZonePowerEventsUpdateTheState() {
         self.connectAndLoad()
 
