@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		222CF7F0245A1E84002155D9 /* DenonStreams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222CF7EF245A1E84002155D9 /* DenonStreams.swift */; };
+		0E5829244BF1B1D980EDEB3E /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39DEE90AC1043CA378F26FFF /* SceneDelegate.swift */; };
 		227F7183245D04430029D8C9 /* Logging.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227F7182245D04430029D8C9 /* Logging.swift */; };
 		2292CCA2245996FC0063D7AD /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2292CCA1245996FC0063D7AD /* AppDelegate.swift */; };
 		2292CCA6245996FC0063D7AD /* HomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2292CCA5245996FC0063D7AD /* HomeViewController.swift */; };
@@ -57,6 +58,7 @@
 		22E08FBD245C94DD00586946 /* RootViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootViewController.swift; sourceTree = "<group>"; };
 		22E08FBF245C985500586946 /* Colors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
 		22E1C6E92466203B00A16377 /* sweep.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = sweep.mp3; sourceTree = "<group>"; };
+		39DEE90AC1043CA378F26FFF /* SceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		CC5F49BF4AB7E313ACAD4B1C /* Pods_DenonVolume.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_DenonVolume.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -96,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				2292CCA1245996FC0063D7AD /* AppDelegate.swift */,
+				39DEE90AC1043CA378F26FFF /* SceneDelegate.swift */,
 				22E08FBD245C94DD00586946 /* RootViewController.swift */,
 				2292CCA5245996FC0063D7AD /* HomeViewController.swift */,
 				2296CE6B24644E6E00B7F5A5 /* HomeViewController+settings.swift */,
@@ -296,6 +299,7 @@
 				227F7183245D04430029D8C9 /* Logging.swift in Sources */,
 				22C31503245A756800C28D5D /* UIView+roundedCorners.swift in Sources */,
 				22C77D6E246088DD00EA3F2C /* Receiver.swift in Sources */,
+				0E5829244BF1B1D980EDEB3E /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -371,7 +375,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -425,7 +429,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
