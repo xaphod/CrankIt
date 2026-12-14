@@ -231,6 +231,21 @@ final class DenonControllerTests: XCTestCase {
         XCTAssertEqual(self.transports.count, 1)
     }
 
+    func testPowerButtonWorksOnAReceiverWithoutZone2() {
+        // Z2? goes unanswered, so zone 2's power stays unknown: that used to make every power toggle fail.
+        self.receiver.update { $0.ignoredCommands = ["Z2?", "Z2MU?"] }
+        self.connectAndLoad()
+        XCTAssertNil(self.dc.zone2Power)
+        let turnedOff = Locked([DenonController.InitialState?]())
+
+        self.dc.togglePowerState(isZone2: false) { state in turnedOff.mutate { $0.append(state) } }
+
+        self.waitUntil("toggled", timeout: 3) { !turnedOff.wrapped.isEmpty }
+        XCTAssertEqual(turnedOff.wrapped.first??.poweredOn, false)
+        XCTAssertEqual(self.receiver.snapshot.mainPower, false)
+        XCTAssertEqual(self.dc.lastPower, false)
+    }
+
     func testMainZonePowerEventsUpdateTheState() {
         self.connectAndLoad()
 

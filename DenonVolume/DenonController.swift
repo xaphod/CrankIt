@@ -521,12 +521,12 @@ class DenonController {
             return
         }
 
-        guard let z1PowerState = self.lastPower, let z2PowerState = self.zone2Power else {
+        // Only the zone being toggled: a receiver without zone 2 never tells us zone 2's power.
+        guard let powerState = isZone2 ? self.zone2Power : self.lastPower else {
             self.readPowerAndZ2State()
             completionBlock?(nil)
             return
         }
-        let powerState = isZone2 ? z2PowerState : z1PowerState
 
         // Turning OFF
         if powerState {

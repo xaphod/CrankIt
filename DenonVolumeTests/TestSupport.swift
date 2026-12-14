@@ -111,6 +111,12 @@ final class FakeReceiver {
         case "MUON", "MUOFF":
             state.mainMute = command == "MUON"
             return [command]
+        case "ZMON", "ZMOFF":
+            state.mainPower = command == "ZMON"
+            return [command]
+        case "Z2ON", "Z2OFF":
+            state.zone2Power = command == "Z2ON"
+            return [command]
         default:
             if command.hasPrefix("MV"), let volume = parseVolume(command.dropFirst(2)) {
                 state.mainVolume = volume
