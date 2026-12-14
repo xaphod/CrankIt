@@ -777,9 +777,12 @@ class DenonController {
             return true
         }
         if line.hasPrefix("PWON") {
-            DispatchQueue.main.async {
-                self.lastPower = true
-                self.hvc?.powerStateDidUpdate()
+            // The system came out of standby, but maybe only zone 2 did. Ask which zones are on, after the second
+            // the protocol asks for after a power on.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.readPowerAndZ2State { [weak self] (_, _) in
+                    self?.hvc?.powerStateDidUpdate()
+                }
             }
             return true
         }

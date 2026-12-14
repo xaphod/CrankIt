@@ -246,6 +246,25 @@ final class DenonControllerTests: XCTestCase {
         XCTAssertEqual(self.dc.lastPower, false)
     }
 
+    func testSystemPowerOnDoesNotMeanTheMainZoneIsOn() {
+        self.connectAndLoad()
+        self.receiver.update {
+            $0.mainPower = false
+            $0.zone2Power = false
+        }
+        self.transports[0].deliver("PWSTANDBY\r") // everything off with the remote
+        self.waitUntil("off") { self.dc.lastPower == false && self.dc.zone2Power == false }
+
+        // Then only zone 2 on: the receiver says PWON, and Z2ON.
+        self.receiver.update { $0.zone2Power = true }
+        self.transports[0].deliver("PWON\rZ2ON\r")
+
+        self.waitUntil("asked which zones are on", timeout: 3) { self.transports[0].sent.last == "Z2?" }
+        self.spin(0.1)
+        XCTAssertEqual(self.dc.zone2Power, true)
+        XCTAssertEqual(self.dc.lastPower, false, "PWON used to mark the main zone on")
+    }
+
     func testMainZonePowerEventsUpdateTheState() {
         self.connectAndLoad()
 
