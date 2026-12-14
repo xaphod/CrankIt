@@ -17,23 +17,15 @@ class DenonHEOSHandler {
     var playState = PlayState.pause
     
     let decoder = JSONDecoder.init()
-    var dc: DenonController!
+    weak var dc: DenonController? // it owns us
     var pid: Int?
-    private var didRegisterChangeEvents = false
+    /// The connection we registered for change events on. Each new connection has to register again. Weak, not
+    /// an ObjectIdentifier: a new connection can be allocated where the old one was. Only touched on the
+    /// connections' queue.
+    private weak var registeredConnection: DenonConnection?
     
     init(dc: DenonController) {
         self.dc = dc
-        NotificationCenter.default.addObserver(self, selector: #selector(self.didBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
-    }
-    
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-    
-    @objc func didBecomeActive() {
-        guard let connection = self.dc.heosConnection else { return }
-        DLog("HEOSHandler didBecomeActive()")
-        self.getNowPlayingMedia(connection: connection)
     }
     
     func heosConnected(connection: DenonConnection) {
@@ -115,8 +107,8 @@ class DenonHEOSHandler {
                 DispatchQueue.main.async {
                     NotificationCenter.default.post(name: .nowPlayingChanged, object: nil, userInfo: userInfo)
                 }
-                if !didRegisterChangeEvents {
-                    didRegisterChangeEvents = true
+                if self.registeredConnection !== connection {
+                    self.registeredConnection = connection
                     connection.send("heos://system/register_for_change_events?enable=on", matching: nil, expectsResponse: false)
                 }
             }
@@ -136,7 +128,7 @@ class DenonHEOSHandler {
             }
             DispatchQueue.main.async {
                 self.playState = playState
-                self.dc.hvc?.updatePlayPauseButton(playState: playState) // so stop=pause
+                self.dc?.hvc?.updatePlayPauseButton(playState: playState) // so stop=pause
             }
             
         case "event/player_now_playing_changed":

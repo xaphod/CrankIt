@@ -112,6 +112,10 @@ class DenonController {
     private var connection: DenonConnection?
     /// HEOS: now playing and the transport controls. Main thread only.
     private(set) var heosConnection: DenonConnection?
+    /// Whether the current HEOS connection got as far as connecting: only then does this receiver have HEOS.
+    private var heosConnectionWasReady = false
+    private var heosReconnectWork: DispatchWorkItem?
+    private var heosReconnectAttempt = 0
     /// Bumped by every connect(), so work started for an earlier connection can tell it is stale.
     private var connectionGeneration = 0
     private var reconnectWork: DispatchWorkItem?
@@ -154,6 +158,7 @@ class DenonController {
 
     deinit {
         self.reconnectWork?.cancel()
+        self.heosReconnectWork?.cancel()
         self.connection?.cancel()
         self.heosConnection?.cancel()
         DLog("DC DEINIT")
@@ -205,9 +210,13 @@ class DenonController {
         self.connectHEOS()
     }
 
-    /// HEOS is best effort: receivers without it refuse the connection. So it is opened along with the telnet
-    /// connection, and not retried on its own.
+    /// HEOS is best effort: receivers without it refuse the connection. So it opens along with the telnet
+    /// connection and when the app comes back to the foreground, and is only retried on its own after it has
+    /// worked once.
     private func connectHEOS() {
+        self.heosReconnectWork?.cancel()
+        self.heosReconnectWork = nil
+        self.heosConnectionWasReady = false
         self.heosConnection?.cancel()
         let heosHandler = self.heosHandler // created here, on the main thread, not lazily on the connection's queue
         weak var weakConnection: DenonConnection?
@@ -218,21 +227,56 @@ class DenonController {
         weakConnection = connection
         connection.onReady = { [weak self, weak connection] in
             guard let self = self, let connection = connection, connection === self.heosConnection else { return }
+            self.heosConnectionWasReady = true
             self.heosHandler.heosConnected(connection: connection)
         }
         connection.onClosed = { [weak self, weak connection] reason in
             guard let self = self, let connection = connection, connection === self.heosConnection else { return }
             DLog("DC HEOS connection closed: \(reason)")
             self.heosConnection = nil
+            if self.heosConnectionWasReady {
+                self.scheduleHEOSReconnect() // this receiver has HEOS: get it back
+            }
         }
         self.heosConnection = connection
         connection.start()
+    }
+
+    private func scheduleHEOSReconnect() {
+        guard self.canReconnect, self.heosReconnectWork == nil else { return }
+        let delay = self.timing.reconnectDelay(attempt: self.heosReconnectAttempt)
+        self.heosReconnectAttempt += 1
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.heosReconnectWork = nil
+            guard self.canReconnect, self.isConnected, self.heosConnection == nil else { return }
+            self.connectHEOS()
+        }
+        self.heosReconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Like the telnet connection, HEOS may have died while the app was away. Reopen it if it's gone; otherwise
+    /// make sure it still answers, then ask what's playing now.
+    private func refreshHEOS() {
+        self.heosReconnectAttempt = 0
+        guard let heos = self.heosConnection else {
+            self.connectHEOS()
+            return
+        }
+        // A dead one closes itself, and onClosed reopens it.
+        heos.verifyLiveness { [weak self, weak heos] isAlive in
+            guard let self = self, isAlive, let heos = heos, heos === self.heosConnection else { return }
+            self.heosHandler.getNowPlayingMedia(connection: heos)
+        }
     }
 
     func disconnect() {
         DLog("DC disconnect()")
         self.reconnectWork?.cancel()
         self.reconnectWork = nil
+        self.heosReconnectWork?.cancel()
+        self.heosReconnectWork = nil
         guard !self.demoMode else {
             return
         }
@@ -266,6 +310,7 @@ class DenonController {
             guard let self = self, isAlive, let connection = connection, connection === self.connection else { return }
             self.readVolume()
         }
+        self.refreshHEOS()
     }
 
     private func connectionDidBecomeReady(_ connection: DenonConnection) {
