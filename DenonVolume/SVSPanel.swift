@@ -18,6 +18,19 @@ class SVSPanel: UIView {
     }
     private(set) var content = Content.connect
 
+    /// false: the volume is the last known one, and can't be changed for now. Only the controls are disabled. The panel
+    /// still has to catch their touches, or those would reach what's behind it: the receiver's volume.
+    var isVolumeEnabled = true {
+        didSet {
+            guard self.isVolumeEnabled != oldValue else { return }
+            self.volumeInputs.forEach { $0.isEnabled = self.isVolumeEnabled }
+            UIView.animate(withDuration: 0.2) {
+                self.volumeControls.alpha = self.isVolumeEnabled ? 1 : 0.4
+            }
+        }
+    }
+    private var volumeInputs = [UIControl]()
+
     /// The user wants to connect to a sub.
     var onConnect: (() -> Void)?
 
@@ -48,6 +61,7 @@ class SVSPanel: UIView {
         let down = self.stepButton(image: "arrowtriangle.left.fill", label: "Subwoofer down 1 dB", action: #selector(self.stepDown))
         let up = self.stepButton(image: "arrowtriangle.right.fill", label: "Subwoofer up 1 dB", action: #selector(self.stepUp))
         let row = UIStackView(arrangedSubviews: [down, self.slider, up])
+        self.volumeInputs = [down, self.slider, up]
         row.alignment = .center
         row.spacing = 4
 
@@ -107,7 +121,7 @@ class SVSPanel: UIView {
 
     /// Shows the volume the sub reported, unless the user is moving the slider.
     func update(volume: Double, animated: Bool) {
-        guard !self.slider.isTracking else { return }
+        guard !self.slider.isTracking || !self.isVolumeEnabled else { return }
         self.volume = volume
         self.show(volume, animated: animated)
     }
@@ -128,6 +142,7 @@ class SVSPanel: UIView {
     }
 
     @objc private func sliderReleased() {
+        guard self.isVolumeEnabled else { return } // the connection was lost during the touch
         // A report that came in during the touch wasn't shown. Setting the volume again brings the two together.
         self.onChange?(self.volume)
     }
@@ -141,6 +156,7 @@ class SVSPanel: UIView {
     }
 
     private func pick(_ value: Double, animated: Bool = false) {
+        guard self.isVolumeEnabled else { return }
         let range = SVSProtocol.volumeRange
         let volume = min(max(value.rounded(), range.lowerBound), range.upperBound)
         self.show(volume, animated: animated) // even if it's the same: the thumb has to go back to its notch

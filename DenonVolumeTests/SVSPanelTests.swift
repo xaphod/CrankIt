@@ -49,6 +49,36 @@ final class SVSPanelTests: XCTestCase {
         XCTAssertEqual(picked, [0, -60])
     }
 
+    func testWhileReconnectingTheVolumeShowsButCannotBeChanged() throws {
+        let panel = SVSPanel(frame: CGRect(x: 0, y: 0, width: 360, height: SVSPanel.height))
+        panel.show(.volume, animated: false)
+        panel.update(volume: -14, animated: false)
+        panel.layoutIfNeeded()
+        var picked = [Double]()
+        panel.onChange = { picked.append($0) }
+        let slider = try XCTUnwrap(self.views(UISlider.self, in: panel).first)
+        let steps = self.views(UIButton.self, in: panel).filter { $0.accessibilityLabel?.contains("1 dB") == true }
+
+        panel.isVolumeEnabled = false
+        XCTAssertEqual(slider.value, -14)
+        for control in [slider] + steps as [UIControl] {
+            XCTAssertFalse(control.isEnabled)
+            // Falling through would change the receiver's volume
+            let hit = panel.hitTest(control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: panel), with: nil)
+            XCTAssertTrue(hit?.isDescendant(of: panel) == true)
+        }
+        // The connection was lost with the finger on the slider
+        slider.value = -5
+        slider.sendActions(for: .valueChanged)
+        slider.sendActions(for: .touchCancel)
+        XCTAssertEqual(picked, [])
+
+        panel.update(volume: -20, animated: false) // changed elsewhere in the meantime
+        panel.isVolumeEnabled = true
+        steps[1].sendActions(for: .touchUpInside)
+        XCTAssertEqual(picked, [-19])
+    }
+
     func testShowsEitherTheConnectButtonOrTheVolume() throws {
         let panel = SVSPanel()
         var connects = 0

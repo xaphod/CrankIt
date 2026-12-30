@@ -1070,15 +1070,19 @@ class HomeViewController: UIViewController {
         self.updateSVS(animated: true)
     }
     
-    /// Shows the volume of the connected sub, or a button to connect when there's a sub to choose. The panel slides
+    /// Shows the volume of the connected sub (dimmed while getting it back), or a button to connect when there's a sub to choose. The panel slides
     /// in when there's something to show, and out when there no longer is.
     private func updateSVS(animated: Bool) {
         let svs = AppDelegate.shared.svs
-        let show = svs.isConnected || svs.hasChoice
-        if let volume = svs.volume {
+        let showVolume = svs.isConnected || svs.isReconnecting
+        let show = showVolume || svs.hasChoice
+        if let volume = svs.volume ?? svs.reconnectingVolume {
             self.svsPanel.update(volume: volume, animated: animated && self.isSVSShown)
         }
-        let content: SVSPanel.Content = svs.isConnected ? .volume : .connect
+        if showVolume {
+            self.svsPanel.isVolumeEnabled = svs.isConnected // after showing what the sub reported
+        }
+        let content: SVSPanel.Content = showVolume ? .volume : .connect
         if show, content != self.svsPanel.content { // when sliding out, keep what's there
             self.svsPanel.show(content, animated: animated && self.isSVSShown)
         }
