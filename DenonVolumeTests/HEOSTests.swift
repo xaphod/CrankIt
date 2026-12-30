@@ -197,6 +197,32 @@ final class HEOSTests: XCTestCase {
         self.waitUntil("paused") { self.dc.heosHandler.playState == .pause }
     }
 
+    func testSongProgress() {
+        self.dc.connect()
+        self.waitForHEOSRegistered(transportCount: 1)
+        XCTAssertNil(self.dc.heosHandler.progress)
+
+        self.heos(#"{"heos": {"command": "event/player_now_playing_progress", "message": "pid=-1320513458&cur_pos=60000&duration=240000"}}"#)
+        self.waitUntil("a quarter in") { self.dc.heosHandler.progress == 0.25 }
+
+        // Another HEOS speaker in the house
+        self.heos(#"{"heos": {"command": "event/player_now_playing_progress", "message": "pid=111&cur_pos=120000&duration=240000"}}"#)
+        self.spin(0.1)
+        XCTAssertEqual(self.dc.heosHandler.progress, 0.25)
+
+        // The next song starts over
+        self.heos(#"{"heos": {"command": "event/player_now_playing_changed", "message": "pid=-1320513458"}}"#)
+        self.waitUntil("unknown again") { self.dc.heosHandler.progress == nil }
+    }
+
+    func testProgressNeedsADuration() {
+        XCTAssertEqual(DenonHEOSHandler.progress(position: "1000", duration: "4000"), 0.25)
+        XCTAssertEqual(DenonHEOSHandler.progress(position: "5000", duration: "4000"), 1)
+        XCTAssertNil(DenonHEOSHandler.progress(position: "5000", duration: "0"), "a radio station")
+        XCTAssertNil(DenonHEOSHandler.progress(position: nil, duration: "4000"))
+        XCTAssertNil(DenonHEOSHandler.progress(position: "", duration: ""))
+    }
+
     func testPauseTakesThePlayStateFromTheAnswer() {
         self.dc.connect()
         self.waitForHEOSRegistered(transportCount: 1)

@@ -20,6 +20,16 @@ class DenonHEOSHandler {
     }
     var playState = PlayState.pause
 
+    /// How far through the song we are, from 0 to 1. Nil when unknown, or when there's no end to get to (a radio
+    /// station, an input). HEOS can only report this: it has no command to seek.
+    private(set) var progress: Float? {
+        didSet {
+            if self.progress != oldValue {
+                self.dc?.hvc?.updateSongProgress(self.progress)
+            }
+        }
+    }
+
     weak var dc: DenonController? // it owns us
     private(set) var pid: Int?
     /// Wait between get_players attempts while the receiver's HEOS module is starting up.
@@ -94,6 +104,7 @@ class DenonHEOSHandler {
         guard changed || self.initializedConnection !== connection else { return }
         DLog("HEOSHandler: pid=\(pid)")
         self.initializedConnection = connection
+        self.progress = nil // the song may have changed since
         // Spec 2.1.1: read the current state, then register for change events. The answers arrive as events.
         self.getNowPlayingMedia(connection: connection)
         connection.send("heos://player/get_play_state?pid=\(pid)", matching: nil, expectsResponse: false)
@@ -145,9 +156,6 @@ class DenonHEOSHandler {
         guard let data = line.data(using: .utf8), let root = try? JSONDecoder.init().decode(HEOSRoot.self, from: data) else {
             DLog("DenonHEOSHandler: WARNING, could not decode: \(line)")
             return false
-        }
-        if root.heos.name == "event/player_now_playing_progress" {
-            return true // every second while playing, and nothing to do with it
         }
         DispatchQueue.main.async { [weak self, weak connection] in
             guard let self = self, let connection = connection else { return }
@@ -201,8 +209,13 @@ class DenonHEOSHandler {
 
         case "event/player_now_playing_changed":
             if isAboutOurPlayer {
+                self.progress = nil // of the previous song
                 self.getNowPlayingMedia(connection: connection)
             }
+
+        case "event/player_now_playing_progress": // every second while playing
+            guard isAboutOurPlayer else { return }
+            self.progress = DenonHEOSHandler.progress(position: parts["cur_pos"], duration: parts["duration"])
 
         case "event/player_state_changed", "player/get_play_state", "player/set_play_state":
             /*
@@ -218,6 +231,14 @@ class DenonHEOSHandler {
         default:
             DLog("DenonHEOSHandler: \(heos.name) is not yet handled")
         }
+    }
+
+    /// Both in milliseconds. The duration is 0 for what has no end.
+    static func progress(position: String?, duration: String?) -> Float? {
+        guard let position = position.flatMap(Double.init), let duration = duration.flatMap(Double.init), duration > 0 else {
+            return nil
+        }
+        return Float(min(max(position / duration, 0), 1))
     }
 
     /// The art to load for `imageURL`. Like all HEOS text it arrives with '&', '=' and '%' encoded. And ATS only

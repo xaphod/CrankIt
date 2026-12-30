@@ -151,6 +151,7 @@ class HomeViewController: UIViewController {
     fileprivate weak var heosTopLabel: UILabel?
     fileprivate weak var heosBottomLabel: UILabel?
     fileprivate weak var heosPlayButton: UIButton?
+    fileprivate weak var heosProgressView: UIProgressView?
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -843,6 +844,24 @@ class HomeViewController: UIViewController {
         constraints.append(nextButton.widthAnchor.constraint(equalToConstant: 52))
         buttonStack.addArrangedSubview(nextButton)
         
+        // how far through the song: display only, HEOS can't seek
+        let progressView = UIProgressView.init(progressViewStyle: .bar)
+        progressView.translatesAutoresizingMaskIntoConstraints = false
+        progressView.progressTintColor = Colors.reverseTint
+        progressView.trackTintColor = Colors.reverseTint.withAlphaComponent(0.2)
+        progressView.isUserInteractionEnabled = false
+        progressView.accessibilityLabel = "Song progress"
+        progressView.alpha = 0
+        rightView.addSubview(progressView)
+        constraints += [
+            progressView.bottomAnchor.constraint(equalTo: buttonStack.topAnchor, constant: -10),
+            progressView.leadingAnchor.constraint(equalTo: rightView.leadingAnchor, constant: 8),
+            progressView.trailingAnchor.constraint(equalTo: buttonStack.trailingAnchor, constant: -6), // where the last button's circle ends
+            progressView.heightAnchor.constraint(equalToConstant: 2),
+        ]
+        self.heosProgressView = progressView
+        self.updateSongProgress(self.denon?.heosHandler.progress) // may already be known
+
         // label constraints
         constraints += [
             bottomLabel.bottomAnchor.constraint(equalTo: rightView.bottomAnchor, constant: 1),
@@ -970,6 +989,18 @@ class HomeViewController: UIViewController {
     
     func updatePlayPauseButton(playState: DenonHEOSHandler.PlayState) {
         self.heosPlayButton?.setImage(self.playPauseImage(playState: playState), for: .normal)
+    }
+
+    /// Nil hides the bar: there's no telling how far along a radio station is.
+    func updateSongProgress(_ progress: Float?) {
+        guard let progressView = self.heosProgressView else { return }
+        if let progress = progress {
+            // Glide from one second to the next, but don't sweep across when the bar comes back for another song.
+            progressView.setProgress(progress, animated: progressView.alpha > 0 && progress > progressView.progress)
+        }
+        UIView.animate(withDuration: 0.25, delay: 0, options: .beginFromCurrentState) {
+            progressView.alpha = progress == nil ? 0 : 1
+        }
     }
 
     private func playPauseImage(playState: DenonHEOSHandler.PlayState) -> UIImage? {
