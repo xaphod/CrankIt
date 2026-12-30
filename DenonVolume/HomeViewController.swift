@@ -10,10 +10,13 @@ import UIKit
 import SDWebImage
 
 class HomeViewController: UIViewController {
+    /// The zone the buttons (on screen and the phone's) control. Setting it also updates the zone segment, so
+    /// the two can't disagree.
     var zone: Int {
         get { AppDelegate.shared.zone }
         set {
             AppDelegate.shared.zone = newValue
+            self.zoneSegment.selectedSegmentIndex = newValue == 2 ? 0 : 1
             self.multiEqButton.isEnabled = newValue == 1
             self.updateSource(source: newValue == 2 ? self.denon?.zone2Source : self.denon?.lastSource, isZone2: newValue == 2)
         }
@@ -202,6 +205,9 @@ class HomeViewController: UIViewController {
         self.setColors()
         self.limitButton.alpha = 0
         self.limitLineView.alpha = 0
+        // The zone outlives this screen (it's in AppDelegate) while the segment always loads on the main zone:
+        // start every receiver on the main zone.
+        self.zone = 1
     }
     
     override func viewWillAppear(_ animated: Bool) {
@@ -226,7 +232,7 @@ class HomeViewController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = false
         Logging.debugLabel = nil
         self.denon?.canReconnect = false
-        self.denon?.disconnectAll()
+        self.denon?.disconnect()
         self.denon?.hvc = nil
         self.denon = nil
     }
@@ -235,8 +241,15 @@ class HomeViewController: UIViewController {
         super.traitCollectionDidChange(previousTraitCollection)
         guard UIApplication.shared.applicationState != .background else { return }
         self.setColors()
-        self.updateMuteState(isZone2: false)
-        self.updateMuteState(isZone2: true)
+        // Re-apply the known mute state's colors. Without a state, updateMuteState asks the receiver, and the
+        // traits change on every trip to the background and back: that put a read in front of the connection
+        // check when coming back.
+        if let muted = self.denon?.lastMute {
+            self.updateMuteState(muteState: muted, isZone2: false)
+        }
+        if let muted = self.denon?.zone2Mute {
+            self.updateMuteState(muteState: muted, isZone2: true)
+        }
     }
     
     override func viewDidLayoutSubviews() {
@@ -250,9 +263,8 @@ class HomeViewController: UIViewController {
     var didEverResign = false
     @objc fileprivate func appDidBecomeActive() {
         DLog("*** became active")
-        self.denon?.lastBecameActive = Date.init()
         if !self.didEverResign { return }
-        self.denon?.readVolume()
+        self.denon?.applicationDidBecomeActive()
     }
     
     @objc fileprivate func appWillResignActive() {
@@ -262,21 +274,31 @@ class HomeViewController: UIViewController {
     
     private func startConnection() {
         DLog("HVC startConnection: calling denon.connect()")
-        denon?.connect() { (initialState) in
-            assert(Thread.current.isMainThread)
-            guard let initialState = initialState else {
-                return
-            }
-            self.updateVolume(initialState.volume, isZone2: self.zone == 2)
-            self.updateMuteState(muteState: initialState.isMuted, isZone2: self.zone == 2)
-            self.updateSource(source: initialState.source, isZone2: self.zone == 2)
-            self.updatePowerCoverView()
-        }
+        denon?.connect()
     }
-    
+
+    /// Called by DenonController each time a connection, the first one or a reconnect, has read the receiver's state.
+    func initialStateLoaded(_ initialState: DenonController.InitialState) {
+        assert(Thread.current.isMainThread)
+        // initialState holds main zone values
+        self.updateVolume(initialState.volume, isZone2: false)
+        self.updateMuteState(muteState: initialState.isMuted, isZone2: false)
+        self.updateSource(source: initialState.source, isZone2: false)
+        if let dc = self.denon {
+            if let vol = dc.zone2Volume {
+                self.updateVolume(vol, isZone2: true)
+            }
+            if let muted = dc.zone2Mute {
+                self.updateMuteState(muteState: muted, isZone2: true)
+            }
+            self.updateSource(source: dc.zone2Source, isZone2: true)
+        }
+        self.updatePowerCoverView()
+    }
+
     func connectionStateChanged(isConnected: Bool) {
         if isConnected {
-            DLog("***: hiding coverView, last active = \(abs((self.denon?.lastBecameActive ?? Date.init()).timeIntervalSinceNow))")
+            DLog("***: hiding coverView")
         }
         self.coverView.isHidden = isConnected
         self.updatePowerCoverView()
@@ -564,12 +586,10 @@ class HomeViewController: UIViewController {
     }
     
     @IBAction func handleZ2BGTap(_ sender: UITapGestureRecognizer) {
-        self.zoneSegment.selectedSegmentIndex = 0
         self.zone = 2
     }
     
     @IBAction func handleZ1BGTap(_ sender: UITapGestureRecognizer) {
-        self.zoneSegment.selectedSegmentIndex = 1
         self.zone = 1
     }
     
@@ -634,6 +654,9 @@ class HomeViewController: UIViewController {
         self.volumeLastDesiredInPan = result
         
         self.denon?.setVolume(result, isZone2: isZone2) { (v, err) in
+            if case .some(.superseded) = err {
+                return // a newer position from this swipe replaced it, and that one updates the bar
+            }
             if let err = err {
                 if self.denon?.verbose ?? false { DLog("pan setVolume, ERROR: \(err)") }
             }
@@ -677,6 +700,11 @@ class HomeViewController: UIViewController {
         // let album = userInfo[NowPlayingMediaNotificationKeys.album] as? String
         let mediaUrl = userInfo[NowPlayingMediaNotificationKeys.mediaUrl] as? URL
         
+        // An idle player reports nothing: no point making room for an empty panel (on iPhone it costs two preset
+        // buttons). Once it's there, it shows whatever comes.
+        if song.isEmpty && artist.isEmpty && !self.masterBottomConstraintTouched {
+            return
+        }
         self.addHEOSDisplayComponents()
         
         self.heosImageview?.sd_setImage(with: mediaUrl)
@@ -781,7 +809,7 @@ class HomeViewController: UIViewController {
         let playButton = UIButton.init()
         playButton.translatesAutoresizingMaskIntoConstraints = false
         playButton.layer.cornerRadius = 26
-        playButton.setImage(UIImage.init(named: "play-circle")!.sd_tintedImage(with: Colors.reverseTint), for: .normal)
+        playButton.setImage(self.playPauseImage(playState: self.denon?.heosHandler.playState ?? .pause), for: .normal) // the state may already be known
         playButton.addTarget(self, action: #selector(self.playPauseButtonPressed(_:)), for: .touchUpInside)
         constraints.append(playButton.widthAnchor.constraint(equalToConstant: 52))
         buttonStack.addArrangedSubview(playButton)
@@ -811,34 +839,34 @@ class HomeViewController: UIViewController {
     }
     
     @objc func prevButtonPressed(_ sender: UIButton) {
-        guard let denon = self.denon, let stream = denon.stream1255 else { return }
-        denon.heosHandler.playPrevious(stream: stream)
+        guard let denon = self.denon, let connection = denon.heosConnection else { return }
+        denon.heosHandler.playPrevious(connection: connection)
         self.selectionFeedback.selectionChanged()
     }
     
     @objc func nextButtonPressed(_ sender: UIButton) {
-        guard let denon = self.denon, let stream = denon.stream1255 else { return }
-        denon.heosHandler.playNext(stream: stream)
+        guard let denon = self.denon, let connection = denon.heosConnection else { return }
+        denon.heosHandler.playNext(connection: connection)
         self.selectionFeedback.selectionChanged()
     }
     
     @objc func playPauseButtonPressed(_ sender: UIButton) {
-        guard let denon = self.denon, let stream = denon.stream1255 else { return }
+        guard let denon = self.denon, let connection = denon.heosConnection else { return }
         if denon.heosHandler.playState == .play {
-            denon.heosHandler.setPause(stream: stream)
+            denon.heosHandler.setPause(connection: connection)
         } else {
-            denon.heosHandler.setPlay(stream: stream)
+            denon.heosHandler.setPlay(connection: connection)
         }
         self.selectionFeedback.selectionChanged()
     }
     
     func updatePlayPauseButton(playState: DenonHEOSHandler.PlayState) {
-        guard let playButton = self.heosPlayButton else { return }
-        if playState == .play {
-            playButton.setImage(UIImage.init(named: "pause-circle")!.sd_tintedImage(with: Colors.reverseTint), for: .normal)
-        } else {
-            playButton.setImage(UIImage.init(named: "play-circle")!.sd_tintedImage(with: Colors.reverseTint), for: .normal)
-        }
+        self.heosPlayButton?.setImage(self.playPauseImage(playState: playState), for: .normal)
+    }
+
+    private func playPauseImage(playState: DenonHEOSHandler.PlayState) -> UIImage? {
+        let name = playState == .play ? "pause-circle" : "play-circle" // so stop=pause
+        return UIImage.init(named: name)?.sd_tintedImage(with: Colors.reverseTint)
     }
     
     @objc func heosAlbumArtTouched(_ sender: UIButton) {
