@@ -1,5 +1,5 @@
 //
-//  SVSVolumeView.swift
+//  SVSPanel.swift
 //  DenonVolume
 //
 //  Copyright © 2020 Solodigitalis. All rights reserved.
@@ -7,13 +7,25 @@
 
 import UIKit
 
-/// The sub's volume: a slider that moves in steps of 1 dB, between buttons that step it down and up.
-class SVSVolumeView: UIView {
-    static let height: CGFloat = 56
+/// The bottom of the screen when there's an SVS sub: a button to connect to it or, once connected, its volume. That's
+/// a slider that moves in steps of 1 dB, between buttons that step it down and up.
+class SVSPanel: UIView {
+    static let height: CGFloat = 58
+
+    enum Content {
+        case connect
+        case volume
+    }
+    private(set) var content = Content.connect
+
+    /// The user wants to connect to a sub.
+    var onConnect: (() -> Void)?
 
     /// The user picked a new volume.
     var onChange: ((Double) -> Void)?
 
+    private let connectButton = UIButton(type: .system)
+    private let volumeControls = UIView()
     private let slider = UISlider()
     private let label = UILabel()
     private let feedback = UISelectionFeedbackGenerator()
@@ -39,24 +51,58 @@ class SVSVolumeView: UIView {
         row.alignment = .center
         row.spacing = 4
 
-        [self.label, row].forEach {
+        self.connectButton.setTitle("Connect to SVS...", for: .normal)
+        self.connectButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        self.connectButton.tintColor = Colors.reverseTint
+        self.connectButton.addTarget(self, action: #selector(self.connectPressed), for: .touchUpInside)
+
+        [self.connectButton, self.volumeControls].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             self.addSubview($0)
         }
+        [row, self.label].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            self.volumeControls.addSubview($0)
+        }
         NSLayoutConstraint.activate([
-            self.heightAnchor.constraint(equalToConstant: SVSVolumeView.height),
-            self.label.topAnchor.constraint(equalTo: self.topAnchor),
-            self.label.centerXAnchor.constraint(equalTo: self.centerXAnchor),
-            row.leadingAnchor.constraint(equalTo: self.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: self.trailingAnchor),
-            row.bottomAnchor.constraint(equalTo: self.bottomAnchor),
+            self.heightAnchor.constraint(equalToConstant: SVSPanel.height),
+            self.connectButton.centerXAnchor.constraint(equalTo: self.centerXAnchor),
+            self.connectButton.centerYAnchor.constraint(equalTo: self.centerYAnchor),
+            self.connectButton.heightAnchor.constraint(equalToConstant: 44),
+            self.volumeControls.leadingAnchor.constraint(equalTo: self.leadingAnchor),
+            self.volumeControls.trailingAnchor.constraint(equalTo: self.trailingAnchor),
+            self.volumeControls.topAnchor.constraint(equalTo: self.topAnchor),
+            self.volumeControls.bottomAnchor.constraint(equalTo: self.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: self.volumeControls.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: self.volumeControls.trailingAnchor),
+            row.topAnchor.constraint(equalTo: self.volumeControls.topAnchor),
             row.heightAnchor.constraint(equalToConstant: 44),
+            self.label.centerXAnchor.constraint(equalTo: self.volumeControls.centerXAnchor),
+            self.label.bottomAnchor.constraint(equalTo: self.volumeControls.bottomAnchor, constant: -3),
         ])
+        self.show(.connect, animated: false)
         self.show(self.volume)
     }
 
     required init?(coder: NSCoder) {
         fatalError("not used from a storyboard")
+    }
+
+    func show(_ content: Content, animated: Bool) {
+        self.content = content
+        let work = {
+            self.connectButton.isHidden = content != .connect
+            self.volumeControls.isHidden = content != .volume
+        }
+        if animated {
+            UIView.transition(with: self, duration: 0.25, options: .transitionCrossDissolve, animations: work)
+        } else {
+            work()
+        }
+    }
+
+    @objc private func connectPressed() {
+        self.onConnect?()
     }
 
     /// Shows the volume the sub reported, unless the user is moving the slider.

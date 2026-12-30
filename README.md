@@ -6,7 +6,7 @@ This software is provided under the GNU GPL 3.0 license -- see LICENSE.
 
 ## SVS subwoofers
 
-If you have an SVS subwoofer that the SVS app can control, Crank It finds it over Bluetooth and shows a slider for its volume at the bottom of the screen. The protocol isn't documented by SVS; it was worked out by [pySVS](https://github.com/logon84/pySVS). A sub accepts one connection at a time, so close Crank It to use the SVS app on another device, and the other way around. Bluetooth doesn't work in the iOS Simulator.
+If you have an SVS subwoofer that the SVS app can control, Crank It finds it over Bluetooth and shows a "Connect to SVS..." button at the bottom of the screen. Once you have chosen a sub, a slider for its volume takes the button's place, and Crank It connects to that sub by itself from then on. To use another one, disconnect in the settings menu. The protocol isn't documented by SVS; it was worked out by [pySVS](https://github.com/logon84/pySVS). A sub accepts one connection at a time, so close Crank It to use the SVS app on another device, and the other way around. Bluetooth doesn't work in the iOS Simulator.
 
 ## Installation
 

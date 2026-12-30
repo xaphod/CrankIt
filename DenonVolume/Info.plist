@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>If you have an SVS subwoofer, this app finds it over Bluetooth and shows a slider for its volume.</string>
+	<string>If you have an SVS subwoofer, this app uses Bluetooth to find it and control its volume.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app connects to Denon &amp; Marantz receivers on your network. After hitting Allow, hit &quot;Search Again&quot;.</string>
 	<key>CFBundleDevelopmentRegion</key>

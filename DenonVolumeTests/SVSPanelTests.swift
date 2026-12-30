@@ -1,5 +1,5 @@
 //
-//  SVSVolumeViewTests.swift
+//  SVSPanelTests.swift
 //  DenonVolumeTests
 //
 //  Copyright © 2020 Solodigitalis. All rights reserved.
@@ -8,7 +8,7 @@
 import XCTest
 @testable import DenonVolume
 
-final class SVSVolumeViewTests: XCTestCase {
+final class SVSPanelTests: XCTestCase {
     private final class FakeTouch: UITouch {
         let touched: UIView
         init(_ touched: UIView) { self.touched = touched }
@@ -21,7 +21,7 @@ final class SVSVolumeViewTests: XCTestCase {
     }
 
     func testTheSliderMovesInWholeDecibelsAndReportsEachOnce() throws {
-        let view = SVSVolumeView()
+        let view = SVSPanel()
         var picked = [Double]()
         view.onChange = { picked.append($0) }
         view.update(volume: -20, animated: false)
@@ -35,10 +35,10 @@ final class SVSVolumeViewTests: XCTestCase {
     }
 
     func testTheButtonsStepOneDecibelAndStopAtTheEnds() throws {
-        let view = SVSVolumeView()
+        let view = SVSPanel()
         var picked = [Double]()
         view.onChange = { picked.append($0) }
-        let buttons = self.views(UIButton.self, in: view)
+        let buttons = self.views(UIButton.self, in: view).filter { $0.accessibilityLabel?.contains("1 dB") == true }
         XCTAssertEqual(buttons.count, 2)
         view.update(volume: -1, animated: false)
         buttons[1].sendActions(for: .touchUpInside)
@@ -47,6 +47,44 @@ final class SVSVolumeViewTests: XCTestCase {
         buttons[0].sendActions(for: .touchUpInside)
         buttons[0].sendActions(for: .touchUpInside)
         XCTAssertEqual(picked, [0, -60])
+    }
+
+    func testShowsEitherTheConnectButtonOrTheVolume() throws {
+        let panel = SVSPanel()
+        var connects = 0
+        panel.onConnect = { connects += 1 }
+        let button = try XCTUnwrap(self.views(UIButton.self, in: panel).first { $0.title(for: .normal) == "Connect to SVS..." })
+        let slider = try XCTUnwrap(self.views(UISlider.self, in: panel).first)
+        let controls = try XCTUnwrap(slider.superview?.superview)
+        XCTAssertFalse(button.isHidden)
+        XCTAssertTrue(controls.isHidden)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual(connects, 1)
+        panel.show(.volume, animated: false)
+        XCTAssertTrue(button.isHidden)
+        XCTAssertFalse(controls.isHidden)
+    }
+
+    func testSubsAreListedUntilTheyHaveNotBeenSeenForAWhile() {
+        let (left, right) = (UUID(), UUID())
+        let start = Date()
+        var list = SVSSubList()
+        list.seen(id: left, name: "LEFTSUB", at: start)
+        list.seen(id: right, name: nil, at: start)
+        list.seen(id: left, name: nil, at: start + 20)
+        XCTAssertEqual(list.subs, [SVSSub(id: left, name: "LEFTSUB"), SVSSub(id: right, name: "SVS subwoofer")])
+        list.removeExpired(at: start + 20)
+        XCTAssertEqual(list.subs.count, 2)
+        list.removeExpired(at: start + 30)
+        XCTAssertEqual(list.subs.map { $0.id }, [left])
+    }
+
+    func testSubsWithTheSameNameCanBeToldApart() {
+        var list = SVSSubList()
+        list.seen(id: UUID(), name: "SUB")
+        XCTAssertEqual(list.title(for: list.subs[0]), "SUB")
+        list.seen(id: UUID(), name: "SUB")
+        XCTAssertNotEqual(list.title(for: list.subs[0]), list.title(for: list.subs[1]))
     }
 
     /// The gestures that change the receiver's volume cover the whole screen.
@@ -60,10 +98,10 @@ final class SVSVolumeViewTests: XCTestCase {
         UIView.performWithoutAnimation { root.performSegue(withIdentifier: "segueToHome", sender: nil) }
         let controller = try XCTUnwrap(navigation.viewControllers.last as? HomeViewController)
         controller.loadViewIfNeeded()
-        let svsView = try XCTUnwrap(self.views(SVSVolumeView.self, in: controller.view).first)
+        let svsPanel = try XCTUnwrap(self.views(SVSPanel.self, in: controller.view).first)
         let gestures: [UIGestureRecognizer] = [controller.mainPanGesture, controller.tapGesture, controller.longPressGesture]
         for gesture in gestures {
-            for touched in [svsView] + self.views(UIView.self, in: svsView) {
+            for touched in [svsPanel] + self.views(UIView.self, in: svsPanel) {
                 XCTAssertFalse(controller.gestureRecognizer(gesture, shouldReceive: FakeTouch(touched)))
             }
             XCTAssertTrue(controller.gestureRecognizer(gesture, shouldReceive: FakeTouch(controller.volumeBackgroundView)))

@@ -106,7 +106,7 @@ class HomeViewController: UIViewController {
     private var heosBottomConstraint: NSLayoutConstraint?
 
     // SVS sub
-    private let svsView = SVSVolumeView()
+    private let svsPanel = SVSPanel()
     private var svsBottomConstraint: NSLayoutConstraint?
     private var isSVSShown = false
     private var buttonSpacing: CGFloat = 0
@@ -164,7 +164,7 @@ class HomeViewController: UIViewController {
         }
         
         self.buttonSpacing = self.buttonsStackview.spacing
-        self.addSVSView()
+        self.addSVSPanel()
         
         self.debugLabel.text = ""
         self.mainPanGesture.delegate = self
@@ -860,20 +860,23 @@ class HomeViewController: UIViewController {
     }
     
     // SVS SUB
-    private var svsSpace: CGFloat { return self.isSVSShown ? SVSVolumeView.height : 0 }
+    private var svsSpace: CGFloat { return self.isSVSShown ? SVSPanel.height : 0 }
     
-    private func addSVSView() {
-        self.svsView.translatesAutoresizingMaskIntoConstraints = false
-        self.svsView.alpha = 0
-        self.svsView.isHidden = true
-        self.svsView.onChange = { AppDelegate.shared.svs.setVolume($0) }
-        self.view.insertSubview(self.svsView, belowSubview: self.powerCoverView)
-        let bottom = self.svsView.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: SVSVolumeView.height)
+    private func addSVSPanel() {
+        self.svsPanel.translatesAutoresizingMaskIntoConstraints = false
+        self.svsPanel.alpha = 0
+        self.svsPanel.isHidden = true
+        self.svsPanel.onChange = { AppDelegate.shared.svs.setVolume($0) }
+        self.svsPanel.onConnect = { [weak self] in
+            self?.present(SVSPickerViewController.sheet(svs: AppDelegate.shared.svs), animated: true)
+        }
+        self.view.insertSubview(self.svsPanel, belowSubview: self.powerCoverView)
+        let bottom = self.svsPanel.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: SVSPanel.height)
         self.svsBottomConstraint = bottom
         NSLayoutConstraint.activate([
             bottom,
-            self.svsView.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            self.svsView.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            self.svsPanel.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            self.svsPanel.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
         ])
     }
     
@@ -881,28 +884,33 @@ class HomeViewController: UIViewController {
         self.updateSVS(animated: true)
     }
     
-    /// Shows the sub's volume, sliding its controls in or out when it has connected or disconnected.
+    /// Shows the volume of the connected sub, or a button to connect when there's a sub to choose. The panel slides
+    /// in when there's something to show, and out when there no longer is.
     private func updateSVS(animated: Bool) {
-        let volume = AppDelegate.shared.svs.volume
-        if let volume = volume {
-            self.svsView.update(volume: volume, animated: animated && self.isSVSShown)
+        let svs = AppDelegate.shared.svs
+        let show = svs.isConnected || svs.hasChoice
+        if let volume = svs.volume {
+            self.svsPanel.update(volume: volume, animated: animated && self.isSVSShown)
         }
-        let show = volume != nil
+        let content: SVSPanel.Content = svs.isConnected ? .volume : .connect
+        if show, content != self.svsPanel.content { // when sliding out, keep what's there
+            self.svsPanel.show(content, animated: animated && self.isSVSShown)
+        }
         guard show != self.isSVSShown else { return }
         
         self.view.layoutIfNeeded()
         self.isSVSShown = show
-        self.svsView.isHidden = false
-        self.svsView.isUserInteractionEnabled = show
-        self.svsBottomConstraint?.constant = show ? 0 : SVSVolumeView.height
+        self.svsPanel.isHidden = false
+        self.svsPanel.isUserInteractionEnabled = show
+        self.svsBottomConstraint?.constant = show ? 0 : SVSPanel.height
         self.heosBottomConstraint?.constant = -8 - self.svsSpace
         self.updateBottomSpace()
         self.fitButtons()
         UIView.animate(withDuration: animated ? 0.35 : 0, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState], animations: {
-            self.svsView.alpha = show ? 1 : 0
+            self.svsPanel.alpha = show ? 1 : 0
             self.view.layoutIfNeeded()
         }, completion: { _ in
-            self.svsView.isHidden = !self.isSVSShown
+            self.svsPanel.isHidden = !self.isSVSShown
         })
     }
     
@@ -978,7 +986,7 @@ class HomeViewController: UIViewController {
 
 extension HomeViewController : UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if let touched = touch.view, touched.isDescendant(of: self.svsView) {
+        if let touched = touch.view, touched.isDescendant(of: self.svsPanel) {
             return false // or moving the sub's slider would move the receiver's volume too
         }
         let view = gestureRecognizer.view
