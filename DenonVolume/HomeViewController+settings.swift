@@ -17,7 +17,7 @@ extension HomeViewController {
         alert.addAction(UIAlertAction.init(title: "Hawt Tips", style: .default, handler: { (_) in
             self.showTips()
         }))
-        if AppDelegate.shared.svs.isConnected {
+        if AppDelegate.shared.svs.isConnected || AppDelegate.shared.svs.isReconnecting {
             let name = AppDelegate.shared.svs.connectedName.map { " (\($0))" } ?? ""
             alert.addAction(UIAlertAction.init(title: "Disconnect from SVS" + name, style: .default, handler: { (_) in
                 AppDelegate.shared.svs.forget()

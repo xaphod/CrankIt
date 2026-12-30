@@ -23,6 +23,10 @@ final class DenonConnection {
         var commandTimeout: TimeInterval = 2
         /// How long a liveness probe may take to be answered.
         var probeTimeout: TimeInterval = 1.5
+        /// The same when the app comes back to the foreground, where the user is waiting and a dead connection is likely.
+        var foregroundProbeTimeout: TimeInterval = 1
+        /// For queries that some receivers never answer: whatever is behind them in the queue has to wait.
+        var optionalCommandTimeout: TimeInterval = 1
         /// First wait before reconnecting; doubles on each failed attempt, up to `maxReconnectDelay`.
         var reconnectDelay: TimeInterval = CONNECTION_DELAY
         var maxReconnectDelay: TimeInterval = 4
@@ -172,14 +176,14 @@ final class DenonConnection {
     }
 
     /// Asks the receiver for a sign of life, ahead of anything already queued. If nothing at all comes back within
-    /// `probeTimeout` the connection closes as `.unresponsive`. `completion` gets whether it is alive.
-    func verifyLiveness(completion: @escaping (Bool) -> Void) {
+    /// `timeout` (`probeTimeout` by default) the connection closes as `.unresponsive`. `completion` gets whether it is alive.
+    func verifyLiveness(timeout: TimeInterval? = nil, completion: @escaping (Bool) -> Void) {
         self.queue.async {
             guard self.state == .ready else {
                 self.callbackQueue.async { completion(false) }
                 return
             }
-            self.probe().livenessWaiters.append(completion)
+            self.probe(timeout: timeout).livenessWaiters.append(completion)
             self.sendNextIfIdle()
         }
     }
@@ -295,10 +299,10 @@ final class DenonConnection {
     }
 
     /// The probe already waiting or in flight, or a new one at the front of the queue.
-    private func probe() -> Command {
+    private func probe(timeout: TimeInterval? = nil) -> Command {
         if let inFlight = self.inFlight, inFlight.isProbe { return inFlight }
         if let queuedProbe = self.queued.first(where: { $0.isProbe }) { return queuedProbe }
-        let probe = Command(text: self.dialect.probeCommand, terminator: self.dialect.commandTerminator, matcher: nil, timeout: self.timing.probeTimeout, coalesceKey: nil, isProbe: true, completion: nil)
+        let probe = Command(text: self.dialect.probeCommand, terminator: self.dialect.commandTerminator, matcher: nil, timeout: timeout ?? self.timing.probeTimeout, coalesceKey: nil, isProbe: true, completion: nil)
         self.queued.insert(probe, at: 0)
         return probe
     }

@@ -25,12 +25,21 @@ class SVSController: NSObject {
 
     /// How long a sub gets to connect and report its volume.
     private let connectTimeout = 10.0
+    /// How long to try the remembered sub without having seen it, before searching for it.
+    private let directConnectTimeout = 5.0
+    /// How long to keep showing a sub's volume after losing it.
+    private let reconnectTimeout = 10.0
     private let searchInterval = 10.0
     private let keepAliveInterval = 30.0
 
     /// The sub's volume in dB. Only known while connected: a sub counts as connected once it has reported it.
     private(set) var volume: Double?
     var isConnected: Bool { return self.volume != nil }
+    /// The last known volume of a sub that was connected a moment ago, or when the app went to the background, while
+    /// getting it back. Only for display: it may have changed since. Never set on a cold start, when the sub is
+    /// quite likely out of range.
+    private(set) var reconnectingVolume: Double?
+    var isReconnecting: Bool { return self.reconnectingVolume != nil }
 
     /// The subs in range. Not kept up to date while connected.
     private(set) var list = SVSSubList()
@@ -64,6 +73,13 @@ class SVSController: NSObject {
     private var session: SVSSession?
     /// Devices that didn't work out, and when to give them another chance.
     private var skipped = [UUID: Date]()
+    /// Try the remembered sub first in the next search: that saves waiting for it to be found.
+    private var shouldConnectDirectly = true
+    /// The current device hasn't been seen: it's only assumed to be there.
+    private var isConnectingDirectly = false
+    /// There's a Bluetooth connection to the current device, though it may not have reported its volume yet.
+    private var isLinked = false
+    private var reconnectTimer: Timer?
     private var searchTimer: Timer?
     private var connectTimer: Timer?
     private var keepAliveTimer: Timer?
@@ -109,7 +125,8 @@ class SVSController: NSObject {
     /// Disconnects and forgets the sub, so the user can choose another one, or the same one again.
     func forget() {
         self.rememberedID = nil
-        if let id = self.peripheral?.identifier {
+        self.endReconnecting()
+        if self.isLinked, let id = self.peripheral?.identifier {
             self.list.seen(id: id, name: nil) // it's still there, so offer it right away
         }
         self.disconnect()
@@ -126,6 +143,8 @@ class SVSController: NSObject {
         self.isInBackground = true
         self.central?.stopScan()
         self.list = SVSSubList()
+        self.reconnectTimer?.invalidate()
+        self.reconnectingVolume = self.volume ?? self.reconnectingVolume
         self.disconnect()
         self.changed()
     }
@@ -133,7 +152,28 @@ class SVSController: NSObject {
     @objc private func willEnterForeground() {
         self.isInBackground = false
         self.skipped = [:]
+        self.shouldConnectDirectly = true
+        if self.isReconnecting {
+            self.startReconnectTimer()
+        }
         self.search()
+    }
+
+    // MARK: Reconnecting
+
+    private func startReconnectTimer() {
+        self.reconnectTimer?.invalidate()
+        self.reconnectTimer = Timer.scheduledTimer(withTimeInterval: self.reconnectTimeout, repeats: true) { [weak self] _ in
+            // Almost there: that ends by itself, one way or the other.
+            guard let self = self, !self.isLinked else { return }
+            self.endReconnecting()
+            self.changed()
+        }
+    }
+
+    private func endReconnecting() {
+        self.reconnectTimer?.invalidate()
+        self.reconnectingVolume = nil
     }
 
     // MARK: Searching
@@ -149,6 +189,14 @@ class SVSController: NSObject {
             self.found(connected, name: connected.name)
         }
         guard self.peripheral == nil else { return }
+        if self.shouldConnectDirectly {
+            self.shouldConnectDirectly = false
+            if let id = self.rememberedID, let remembered = central.retrievePeripherals(withIdentifiers: [id]).first {
+                self.peripherals[id] = remembered
+                self.connect(to: remembered, directly: true)
+                return
+            }
+        }
         // Restarting the scan makes it report devices again, so we know they're still there.
         central.stopScan()
         central.scanForPeripherals(withServices: [SVSController.service])
@@ -176,14 +224,20 @@ class SVSController: NSObject {
 
     // MARK: Connecting
 
-    private func connect(to peripheral: CBPeripheral) {
-        DLog("SVS connecting to \(peripheral.name ?? "unnamed sub")")
+    private func connect(to peripheral: CBPeripheral, directly: Bool = false) {
+        DLog("SVS connecting\(directly ? " directly" : "") to \(peripheral.name ?? "unnamed sub")")
         self.searchTimer?.invalidate()
         self.central?.stopScan()
         self.peripheral = peripheral
+        self.isConnectingDirectly = directly
         peripheral.delegate = self
         self.central?.connect(peripheral)
-        self.connectTimer = Timer.scheduledTimer(withTimeInterval: self.connectTimeout, repeats: false) { [weak self] _ in
+        self.startConnectTimer(directly ? self.directConnectTimeout : self.connectTimeout)
+    }
+
+    private func startConnectTimer(_ timeout: TimeInterval) {
+        self.connectTimer?.invalidate()
+        self.connectTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
             self?.fail("connecting took too long")
         }
     }
@@ -204,6 +258,7 @@ class SVSController: NSObject {
         if !self.isConnected {
             DLog("SVS connected, volume = \(volume)")
             self.connectTimer?.invalidate()
+            self.endReconnecting()
             self.rememberedID = self.peripheral?.identifier
             self.skipped = [:]
             self.failedChoice = nil
@@ -236,6 +291,13 @@ class SVSController: NSObject {
         DLog("SVS failed: \(reason)")
         if self.isConnected {
             self.list.remove(peripheral.identifier) // most likely it was turned off
+            self.reconnectingVolume = self.volume
+            self.shouldConnectDirectly = true
+            self.startReconnectTimer()
+        } else if self.isConnectingDirectly {
+            // It wasn't there, which is no reason to pass it over once it's found.
+        } else if self.isReconnecting {
+            self.list.remove(peripheral.identifier) // try again as soon as it's found again
         } else {
             self.skipped[peripheral.identifier] = Date() + self.searchInterval
             if self.isUserChoice {
@@ -253,6 +315,8 @@ class SVSController: NSObject {
         self.keepAliveTimer?.invalidate()
         self.session = nil
         self.isUserChoice = false
+        self.isConnectingDirectly = false
+        self.isLinked = false
         self.volume = nil
         if let peripheral = self.peripheral {
             self.peripheral = nil
@@ -271,6 +335,7 @@ extension SVSController: CBCentralManagerDelegate {
         } else {
             // Bluetooth is off, or we're not allowed to use it
             self.list = SVSSubList()
+            self.endReconnecting()
             self.disconnect()
             self.changed()
         }
@@ -282,6 +347,12 @@ extension SVSController: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard peripheral === self.peripheral else { return }
+        self.isLinked = true
+        if self.isConnectingDirectly {
+            self.isConnectingDirectly = false
+            self.list.seen(id: peripheral.identifier, name: peripheral.name)
+            self.startConnectTimer(self.connectTimeout)
+        }
         peripheral.discoverServices([SVSController.service, SVSController.deviceInfo])
     }
 

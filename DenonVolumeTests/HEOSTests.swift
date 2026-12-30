@@ -216,11 +216,25 @@ final class HEOSTests: XCTestCase {
     }
 
     func testProgressNeedsADuration() {
-        XCTAssertEqual(DenonHEOSHandler.progress(position: "1000", duration: "4000"), 0.25)
-        XCTAssertEqual(DenonHEOSHandler.progress(position: "5000", duration: "4000"), 1)
-        XCTAssertNil(DenonHEOSHandler.progress(position: "5000", duration: "0"), "a radio station")
-        XCTAssertNil(DenonHEOSHandler.progress(position: nil, duration: "4000"))
-        XCTAssertNil(DenonHEOSHandler.progress(position: "", duration: ""))
+        func fraction(_ position: String?, _ duration: String?) -> Float? {
+            return SongProgress(position: position, duration: duration, date: Date())?.fraction
+        }
+        XCTAssertEqual(fraction("1000", "4000"), 0.25)
+        XCTAssertEqual(fraction("5000", "4000"), 1)
+        XCTAssertNil(fraction("5000", "0"), "a radio station")
+        XCTAssertNil(fraction(nil, "4000"))
+        XCTAssertNil(fraction("", ""))
+    }
+
+    func testProgressMovesOnBetweenReportsWhilePlaying() throws {
+        let start = Date()
+        let report = try XCTUnwrap(SongProgress(position: "10000", duration: "100000", date: start))
+        XCTAssertEqual(report.moved(to: start + 5, isPlaying: true).fraction, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(report.moved(to: start + 5, isPlaying: false).fraction, 0.1, accuracy: 0.0001)
+        XCTAssertEqual(report.moved(to: start + 500, isPlaying: true).fraction, 1)
+        // Paused after 5 seconds, playing again 60 seconds later
+        let resumed = report.moved(to: start + 5, isPlaying: true).moved(to: start + 65, isPlaying: false)
+        XCTAssertEqual(resumed.moved(to: start + 70, isPlaying: true).fraction, 0.2, accuracy: 0.0001)
     }
 
     func testPauseTakesThePlayStateFromTheAnswer() {

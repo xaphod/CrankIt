@@ -259,7 +259,7 @@ final class DenonControllerTests: XCTestCase {
         self.receiver.update { $0.zone2Power = true }
         self.transports[0].deliver("PWON\rZ2ON\r")
 
-        self.waitUntil("asked which zones are on", timeout: 3) { self.transports[0].sent.last == "Z2?" }
+        self.waitUntil("asked which zones are on", timeout: 3) { self.transports[0].sent.suffix(2).contains("Z2?") }
         self.spin(0.1)
         XCTAssertEqual(self.dc.zone2Power, true)
         XCTAssertEqual(self.dc.lastPower, false, "PWON used to mark the main zone on")
