@@ -20,6 +20,7 @@ let versionBuildString = "\(versionString ?? "")"
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
     var denon: DenonController?
+    let svs = SVSController()
     var zone = 1 // which zone the UI is showing, and is being controlled by physical vol buttons
 
     // The window and its life cycle belong to SceneDelegate: the iOS 27 SDK requires the scene life cycle.
