@@ -856,7 +856,7 @@ class HomeViewController: UIViewController {
         constraints += [
             progressView.bottomAnchor.constraint(equalTo: buttonStack.topAnchor, constant: -10),
             progressView.leadingAnchor.constraint(equalTo: rightView.leadingAnchor, constant: 8),
-            progressView.trailingAnchor.constraint(equalTo: rightView.trailingAnchor, constant: -8),
+            progressView.trailingAnchor.constraint(equalTo: buttonStack.trailingAnchor, constant: -6), // where the last button's circle ends
             progressView.heightAnchor.constraint(equalToConstant: 2),
         ]
         self.heosProgressView = progressView
