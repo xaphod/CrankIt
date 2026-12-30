@@ -76,9 +76,6 @@ extension HomeViewController {
                 AudioController.shared.setupPlayer()
             }))
         }
-        alert.addAction(UIAlertAction.init(title: "Talk to us on our forums", style: .default, handler: { (_) in
-            UIApplication.shared.open(URL.init(string: "https://wifibooth.com/community/viewforum.php?f=11")!, options: [:], completionHandler: nil)
-        }))
         alert.addAction(UIAlertAction.init(title: "Privacy Policy", style: .default, handler: { (_) in
             UIApplication.shared.open(URL.init(string: "https://soloslides.app/privacy/")!, options: [:], completionHandler: nil)
         }))
