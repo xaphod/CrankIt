@@ -19,7 +19,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
 
-        AppDelegate.shared.svs.start()
+        // Searching over Bluetooth gets in the way of the phone's Wi-Fi: the receiver goes first. Once its state is
+        // loaded HomeViewController starts this, or this does when that takes long.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            AppDelegate.shared.svs.start()
+        }
 
         let opens = UserDefaults.standard.integer(forKey: "appDelegate.appOpens") + 1
         UserDefaults.standard.set(opens, forKey: "appDelegate.appOpens")
