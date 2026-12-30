@@ -18,14 +18,26 @@ class DenonHEOSHandler {
         case play
         case stop
     }
-    var playState = PlayState.pause
+    var playState = PlayState.pause {
+        didSet {
+            guard self.playState != oldValue, let report = self.progressReport else { return }
+            // Carry on, or stay, where the song was when this changed.
+            self.progressReport = report.moved(to: Date(), isPlaying: oldValue == .play)
+            self.dc?.hvc?.songProgressChanged()
+        }
+    }
 
     /// How far through the song we are, from 0 to 1. Nil when unknown, or when there's no end to get to (a radio
     /// station, an input). HEOS can only report this: it has no command to seek.
-    private(set) var progress: Float? {
+    var progress: Float? { return self.progressReport?.fraction }
+    /// The same, allowing for the time since HEOS reported it: that can be 5 seconds.
+    func progress(at date: Date) -> Float? {
+        return self.progressReport?.moved(to: date, isPlaying: self.playState == .play).fraction
+    }
+    private var progressReport: SongProgress? {
         didSet {
-            if self.progress != oldValue {
-                self.dc?.hvc?.updateSongProgress(self.progress)
+            if (self.progressReport == nil) != (oldValue == nil) || self.progressReport?.position != oldValue?.position {
+                self.dc?.hvc?.songProgressChanged()
             }
         }
     }
@@ -104,7 +116,7 @@ class DenonHEOSHandler {
         guard changed || self.initializedConnection !== connection else { return }
         DLog("HEOSHandler: pid=\(pid)")
         self.initializedConnection = connection
-        self.progress = nil // the song may have changed since
+        self.progressReport = nil // the song may have changed since
         // Spec 2.1.1: read the current state, then register for change events. The answers arrive as events.
         self.getNowPlayingMedia(connection: connection)
         connection.send("heos://player/get_play_state?pid=\(pid)", matching: nil, expectsResponse: false)
@@ -209,13 +221,13 @@ class DenonHEOSHandler {
 
         case "event/player_now_playing_changed":
             if isAboutOurPlayer {
-                self.progress = nil // of the previous song
+                self.progressReport = nil // of the previous song
                 self.getNowPlayingMedia(connection: connection)
             }
 
-        case "event/player_now_playing_progress": // every second while playing
+        case "event/player_now_playing_progress": // every few seconds while playing
             guard isAboutOurPlayer else { return }
-            self.progress = DenonHEOSHandler.progress(position: parts["cur_pos"], duration: parts["duration"])
+            self.progressReport = SongProgress(position: parts["cur_pos"], duration: parts["duration"], date: Date())
 
         case "event/player_state_changed", "player/get_play_state", "player/set_play_state":
             /*
@@ -231,14 +243,6 @@ class DenonHEOSHandler {
         default:
             DLog("DenonHEOSHandler: \(heos.name) is not yet handled")
         }
-    }
-
-    /// Both in milliseconds. The duration is 0 for what has no end.
-    static func progress(position: String?, duration: String?) -> Float? {
-        guard let position = position.flatMap(Double.init), let duration = duration.flatMap(Double.init), duration > 0 else {
-            return nil
-        }
-        return Float(min(max(position / duration, 0), 1))
     }
 
     /// The art to load for `imageURL`. Like all HEOS text it arrives with '&', '=' and '%' encoded. And ATS only
@@ -273,6 +277,36 @@ class DenonHEOSHandler {
     /// Matches the answer to `command`, but not the "command under process" notice that can come first.
     static func responsePattern(_ command: String) -> String {
         return #"(?!.*command under process).*"command": *" *"# + NSRegularExpression.escapedPattern(for: command) + #" *""#
+    }
+}
+
+/// Where a song was at some moment.
+struct SongProgress {
+    private(set) var position: TimeInterval
+    let duration: TimeInterval
+    private(set) var date: Date
+
+    /// As HEOS reports them: both in milliseconds, and a duration of 0 for what has no end.
+    init?(position: String?, duration: String?, date: Date) {
+        guard let position = position.flatMap(Double.init), let duration = duration.flatMap(Double.init), duration > 0 else {
+            return nil
+        }
+        self.position = position / 1000
+        self.duration = duration / 1000
+        self.date = date
+    }
+
+    var fraction: Float {
+        return Float(min(max(self.position / self.duration, 0), 1))
+    }
+
+    func moved(to date: Date, isPlaying: Bool) -> SongProgress {
+        var moved = self
+        if isPlaying {
+            moved.position += max(0, date.timeIntervalSince(self.date))
+        }
+        moved.date = date
+        return moved
     }
 }
 

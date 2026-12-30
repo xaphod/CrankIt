@@ -45,9 +45,7 @@ class HomeViewController: UIViewController {
         }
     }
     var panBeginning = false
-    var volumeAtStartOfPan: Double?
-    var volumeLastDesiredInPan: Double?
-    var volumeLastSetInPan: Double?
+    private var drag: VolumeDrag?
     var volumeHeightConstraint: NSLayoutConstraint?
     
     let panSlowlyMultiplier: CGFloat = 4.0
@@ -125,6 +123,14 @@ class HomeViewController: UIViewController {
     @IBOutlet weak var z2BackgroundView: UIView!
     @IBOutlet weak var z2ForegroundView: UIView!
     var z2VolumeHeightConstraint: NSLayoutConstraint?
+
+    /// What the previous launch showed, until the receiver has told us how things are.
+    private var snapshot: ReceiverSnapshot?
+    private var nowPlaying: ReceiverSnapshot.NowPlaying?
+    /// How long to connect behind the last known state before covering it with "Connecting...".
+    private let coverDelay = 1.5
+    private var coverWork: DispatchWorkItem?
+    private var progressTimer: Timer?
     @IBOutlet weak var z2VolumeLabel: UILabel!
     
     @IBOutlet weak var buttonsStackview: UIStackView!
@@ -215,17 +221,20 @@ class HomeViewController: UIViewController {
         self.volumeLabel.text = "__"
         self.z2VolumeLabel.text = "__"
         self.sourcesButton.setTitle("__", for: .normal)
+        self.muteButton.setImage(UIImage.init(systemName: "speaker.slash.fill"), for: .normal)
         self.setColors()
         self.limitButton.alpha = 0
         self.limitLineView.alpha = 0
         // The zone outlives this screen (it's in AppDelegate) while the segment always loads on the main zone:
         // start every receiver on the main zone.
         self.zone = 1
+        self.snapshot = self.denon.flatMap { $0.demoMode ? nil : ReceiverSnapshot.load(host: $0.host) }
     }
     
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         NotificationCenter.default.addObserver(self, selector: #selector(self.appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.volumeChangedByButtons(notification:)), name: .volumeChangedByButton, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.nowPlayingChanged(notification:)), name: .nowPlayingChanged, object: nil)
@@ -236,11 +245,18 @@ class HomeViewController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = true
         self.denon?.hvc = self
         self.updateStackviewConstraints()
+        self.showSnapshot()
         self.startConnection()
     }
     
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        self.saveSnapshot()
+        self.coverWork?.cancel()
+        self.coverWork = nil
+        self.progressTimer?.invalidate()
+        self.drag = nil
+        NotificationCenter.default.removeObserver(self, name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: .svsChanged, object: nil)
         NotificationCenter.default.removeObserver(self, name: .volumeChangedByButton, object: nil)
         NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
@@ -277,18 +293,38 @@ class HomeViewController: UIViewController {
         if self.fittedHeight != self.view.bounds.height {
             self.fittedHeight = self.view.bounds.height
             self.fitButtons()
+            // The bars' heights are in points
+            if self.snapshot != nil {
+                self.drawSnapshotVolumes()
+            } else {
+                self.updateVolume(nil, isZone2: false)
+                self.updateVolume(nil, isZone2: true)
+            }
         }
     }
     
     var didEverResign = false
+    private var didCheckConnection = false
+    /// Comes well before becoming active, which waits for the animation.
+    @objc fileprivate func appWillEnterForeground() {
+        self.didCheckConnection = true
+        self.denon?.applicationDidBecomeActive()
+    }
+
     @objc fileprivate func appDidBecomeActive() {
         DLog("*** became active")
         if !self.didEverResign { return }
+        if self.didCheckConnection {
+            self.didCheckConnection = false
+            return
+        }
         self.denon?.applicationDidBecomeActive()
     }
     
     @objc fileprivate func appWillResignActive() {
         self.didEverResign = true
+        self.didCheckConnection = false
+        self.saveSnapshot()
         self.panSlowly = false
     }
     
@@ -300,6 +336,7 @@ class HomeViewController: UIViewController {
     /// Called by DenonController each time a connection, the first one or a reconnect, has read the receiver's state.
     func initialStateLoaded(_ initialState: DenonController.InitialState) {
         assert(Thread.current.isMainThread)
+        self.endSnapshot()
         // initialState holds main zone values
         self.updateVolume(initialState.volume, isZone2: false)
         self.updateMuteState(muteState: initialState.isMuted, isZone2: false)
@@ -317,11 +354,104 @@ class HomeViewController: UIViewController {
     }
 
     func connectionStateChanged(isConnected: Bool) {
+        self.updatePowerCoverView()
         if isConnected {
             DLog("***: hiding coverView")
+            self.coverWork?.cancel()
+            self.coverWork = nil
+            self.coverView.isHidden = true
+        } else {
+            self.coverSoon()
         }
-        self.coverView.isHidden = isConnected
+    }
+
+    /// Reconnecting mostly takes a fraction of a second: only cover the controls when it doesn't.
+    private func coverSoon() {
+        guard self.coverWork == nil, self.coverView.isHidden else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.coverWork = nil
+            self?.coverView.isHidden = false
+        }
+        self.coverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.coverDelay, execute: work)
+    }
+
+    /// Zone 2 and the rest have been read too.
+    func stateFullyLoaded() {
         self.updatePowerCoverView()
+        self.saveSnapshot()
+        if !AppDelegate.isRunningUnitTests {
+            AppDelegate.shared.svs.start()
+        }
+    }
+
+    // LAST KNOWN STATE
+    func saveSnapshot() {
+        // Off, or not known yet: what's saved already is of more use next time.
+        guard let dc = self.denon, !dc.demoMode, self.snapshot == nil, dc.lastPower == true, let volume = dc.lastVolume else { return }
+        ReceiverSnapshot(
+            host: dc.host,
+            volume: volume,
+            isMuted: dc.lastMute == true,
+            volumeMax: dc.volumeMax,
+            source: dc.lastSource?.displayShort,
+            surroundMode: dc.lastSurroundMode == nil ? nil : self.surroundModeLabel.text,
+            zone2Volume: dc.zone2Volume,
+            isZone2Active: dc.zone2Power == true && dc.zone2Mute != true,
+            nowPlaying: self.nowPlaying.flatMap { $0.song.isEmpty && $0.artist.isEmpty ? nil : $0 }
+        ).save()
+    }
+
+    private var snapshotViews: [UIView?] {
+        return [self.volumeBackgroundView, self.volumeForegroundView, self.z2BackgroundView, self.z2ForegroundView, self.volumeLabel, self.z2VolumeLabel, self.surroundModeLabel, self.sourcesButton]
+    }
+
+    private func showSnapshot() {
+        guard let snapshot = self.snapshot else { return }
+        self.coverView.isHidden = true
+        self.powerCoverView.isHidden = true
+        self.coverSoon()
+        self.snapshotViews.forEach { $0?.alpha = 0.4 }
+        if let source = snapshot.source, !source.isEmpty {
+            self.sourcesButton.setTitle(source, for: .normal)
+        }
+        self.surroundModeLabel.text = snapshot.surroundMode ?? "__"
+        if let nowPlaying = snapshot.nowPlaying {
+            self.addHEOSDisplayComponents() // in place from the start, or it would push everything up a moment later
+            self.show(nowPlaying)
+            self.heosStackview?.alpha = 0.4
+        }
+        self.drawSnapshotVolumes()
+    }
+
+    private func drawSnapshotVolumes() {
+        guard let snapshot = self.snapshot else { return }
+        let color = snapshot.isMuted ? Colors.darkGray : Colors.reverseTint
+        self.volumeForegroundView.backgroundColor = color
+        self.volumeBackgroundView.layer.borderColor = color.cgColor
+        self.volumeLabel.text = "Main Zone\n" + (snapshot.isMuted ? "Muted" : self.volumeToString(vol: snapshot.volume))
+        self.setBar(to: snapshot.volume, volumeMax: snapshot.volumeMax, isZone2: false)
+        if let volume = snapshot.zone2Volume {
+            let color = snapshot.isZone2Active ? Colors.reverseTint : Colors.darkGray
+            self.z2ForegroundView.backgroundColor = color
+            self.z2BackgroundView.layer.borderColor = color.cgColor
+            self.z2VolumeLabel.text = "Zone 2\n" + (snapshot.isZone2Active ? self.volumeToString(vol: volume) : "OFF")
+            self.setBar(to: volume, volumeMax: snapshot.volumeMax, isZone2: true)
+        }
+        self.view.layoutIfNeeded()
+    }
+
+    private func endSnapshot() {
+        guard self.snapshot != nil else { return }
+        self.snapshot = nil
+        UIView.animate(withDuration: 0.2) {
+            self.snapshotViews.forEach { $0?.alpha = 1 }
+        }
+        // HEOS has a connection of its own. If that doesn't work out, don't leave an old song there.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self = self, self.nowPlaying == nil, self.heosStackview != nil else { return }
+            self.show(.init(song: "", artist: "", artURL: nil))
+        }
     }
     
     var stackviewConstraint: NSLayoutConstraint?
@@ -431,7 +561,7 @@ class HomeViewController: UIViewController {
             if err == nil {
                 self.impactFeedbackHeavy.impactOccurred()
             }
-            self.updateMuteState(muteState: nil, isZone2: self.zone == 2)
+            self.updateMuteState(muteState: self.zone == 2 ? self.denon?.zone2Mute : self.denon?.lastMute, isZone2: self.zone == 2)
         }
     }
     
@@ -474,16 +604,21 @@ class HomeViewController: UIViewController {
         guard let dc = self.denon else { return }
         self.updateVolume(dc.lastVolume, isZone2: false)
         self.updateVolume(dc.zone2Volume, isZone2: true)
-        self.updateMuteState(muteState: dc.lastMute, isZone2: false)
-        self.updateMuteState(muteState: dc.zone2Mute, isZone2: true)
+        // Not known: that asks the receiver, unless it's about to tell us anyway.
+        if dc.lastMute != nil || !dc.isLoadingState {
+            self.updateMuteState(muteState: dc.lastMute, isZone2: false)
+        }
+        if dc.zone2Mute != nil || (dc.hasZone2 && !dc.isLoadingState) {
+            self.updateMuteState(muteState: dc.zone2Mute, isZone2: true)
+        }
         self.updateSource(source: self.zone == 2 ? dc.zone2Source : dc.lastSource, isZone2: self.zone == 2)
         self.updatePowerCoverView()
     }
     
     private func updatePowerCoverView() {
         guard let dc = self.denon else { return }
-        let anyHasPower = dc.lastPower == true || dc.zone2Power == true
-        self.powerCoverView.isHidden = anyHasPower
+        // Only when it's known to be off, not while we're still asking.
+        self.powerCoverView.isHidden = dc.lastPower != false || dc.zone2Power == true || dc.isLoadingState
     }
     
     @IBAction func limitButtonPressed(_ sender: Any) {
@@ -513,7 +648,30 @@ class HomeViewController: UIViewController {
         }
     }
     
+    /// Sets the height of a zone's bar. Takes effect with the next layout.
+    private func setBar(to volume: Double, volumeMax: Double, isZone2: Bool) {
+        let bgHeight = (isZone2 ? self.z2BackgroundView : self.volumeBackgroundView)!.bounds.height
+        let fraction = max(0, (volume - self.minimumVolume) / (volumeMax - self.minimumVolume))
+        let height = CGFloat(fraction) * bgHeight
+        if let constraint = isZone2 ? self.z2VolumeHeightConstraint : self.volumeHeightConstraint {
+            if constraint.constant != height {
+                constraint.constant = height
+            }
+            return
+        }
+        let constraint = (isZone2 ? self.z2ForegroundView : self.volumeForegroundView)!.heightAnchor.constraint(equalToConstant: height)
+        constraint.isActive = true
+        if isZone2 {
+            self.z2VolumeHeightConstraint = constraint
+        } else {
+            self.volumeHeightConstraint = constraint
+        }
+    }
+
     func updateVolume(_ volume: Double?, isZone2: Bool) {
+        if let drag = self.drag, drag.isZone2 == isZone2 {
+            return // the bar is following the finger; the receiver's answers lag behind it
+        }
         let zoneText = isZone2 ? "Zone 2\n" : "Main Zone\n"
         let isMuted = isZone2 ? self.denon?.zone2Mute : self.denon?.lastMute
         self.view.layoutIfNeeded()
@@ -533,32 +691,44 @@ class HomeViewController: UIViewController {
         if isMuted != true && powerBool != false {
             volumeLabel?.text = zoneText + self.volumeToString(vol: volume)
         }
-        let bgView = isZone2 ? self.z2BackgroundView : self.volumeBackgroundView
-        let bgHeight = bgView!.bounds.height
-        let fgHeight: CGFloat
-        if volume <= self.minimumVolume {
-            fgHeight = 0
-        } else {
-            fgHeight = CGFloat((volume - self.minimumVolume) / ((self.denon?.volumeMax ?? 98) - self.minimumVolume)) * bgHeight
-        }
-        let constraint = isZone2 ? self.z2VolumeHeightConstraint : self.volumeHeightConstraint
-        constraint?.isActive = false
-        let fgView = isZone2 ? self.z2ForegroundView : self.volumeForegroundView
-        let newConstraint = fgView!.heightAnchor.constraint(equalToConstant: fgHeight)
-        newConstraint.isActive = true
-        if isZone2 {
-            self.z2VolumeHeightConstraint = newConstraint
-        } else {
-            self.volumeHeightConstraint = newConstraint
-        }
-        fgView!.setNeedsLayout()
+        self.setBar(to: volume, volumeMax: self.denon?.volumeMax ?? 98, isZone2: isZone2)
         UIView.animate(withDuration: 0.1) {
             self.view.layoutIfNeeded()
             if !isZone2 {
-                self.limitLineView.alpha = self.volumeIsMax(volume) && powerBool != false ? 1.0 : 0
-                self.limitButton.alpha = self.volumeIsMax(volume) && powerBool != false ? 1.0 : 0
+                self.showLimit(self.volumeIsMax(volume) && powerBool != false)
             }
         }
+    }
+
+    private func showLimit(_ show: Bool) {
+        self.limitLineView.alpha = show ? 1 : 0
+        self.limitButton.alpha = show ? 1 : 0
+    }
+
+    private func drawDrag(_ drag: VolumeDrag) {
+        // Muted, the volume can't be changed.
+        guard (drag.isZone2 ? self.denon?.zone2Mute : self.denon?.lastMute) != true, let volume = drag.volume else { return }
+        (drag.isZone2 ? self.z2VolumeLabel : self.volumeLabel)?.text = (drag.isZone2 ? "Zone 2\n" : "Main Zone\n") + self.volumeToString(vol: volume)
+        self.setBar(to: volume, volumeMax: self.denon?.volumeMax ?? 98, isZone2: drag.isZone2)
+        if !drag.isZone2 {
+            self.showLimit(self.volumeIsMax(volume))
+        }
+    }
+
+    private func sendDrag(_ drag: VolumeDrag) {
+        guard let volume = drag.nextToSend() else { return }
+        self.denon?.setVolume(volume, isZone2: drag.isZone2) { [weak self] (_, err) in
+            if let err = err, self?.denon?.verbose ?? false { DLog("pan setVolume, ERROR: \(err)") }
+            drag.answered()
+            self?.finishDrag(drag)
+        }
+    }
+
+    /// Back to showing what the receiver reports, once it has answered the last change.
+    private func finishDrag(_ drag: VolumeDrag) {
+        guard drag === self.drag, drag.isFinished else { return }
+        self.drag = nil
+        self.updateVolume(nil, isZone2: drag.isZone2)
     }
     
     func updateMuteState(muteState: Bool? = nil, isZone2: Bool) {
@@ -629,62 +799,52 @@ class HomeViewController: UIViewController {
     @IBAction func handlePanGesture(_ gesture: UIPanGestureRecognizer) {
         let isZone2 = gesture == self.z2PanGesture
         let powerBool = isZone2 ? self.denon?.zone2Power : self.denon?.lastPower
-        if powerBool == false {
-            return
-        }
         
         if self.panBeginning {
             self.panBeginning = false
-            self.selectionFeedback.selectionChanged()
-            self.denon?.readVolume { (err) in
-                if let err = err { DLog("HVC readVolume ERROR: \(err)") }
-                let volBool = isZone2 ? self.denon?.zone2Volume : self.denon?.lastVolume
-                if let vol = volBool {
-                    DLog("HVC handlePan beginning readVolume = \(vol)")
-                    self.volumeAtStartOfPan = vol
-                }
+            self.drag = nil
+            if powerBool != false {
+                self.beginDrag(isZone2: isZone2)
             }
-        } else if gesture.state == .ended {
+        } else if gesture.state == .ended, powerBool != false {
             self.selectionFeedback.selectionChanged()
         }
 
-        guard let volume = self.volumeAtStartOfPan else { return }
-        
-        let coords = gesture.translation(in: nil)
-        let bgView = isZone2 ? self.z2BackgroundView : self.volumeBackgroundView
-        var heightRange = bgView!.bounds.height
-        if self.panSlowly {
-            heightRange *= self.panSlowlyMultiplier
+        guard let drag = self.drag, drag.isZone2 == isZone2 else { return }
+        if [.ended, .cancelled, .failed].contains(gesture.state) {
+            drag.hasEnded = true
         }
-        let percentOfFullVolumeRange = (-coords.y / heightRange)
-        let amountToAdd = Double(percentOfFullVolumeRange) * ((self.denon?.volumeMax ?? 98) - self.minimumVolume)
-        var result = volume + amountToAdd
-        if self.volumeIsMax(result) {
-            self.impactFeedbackHeavy.impactOccurred()
-        } else if ((result-2.0)...result).contains(self.minimumVolume) {
-            self.impactFeedbackHeavy.impactOccurred()
-        }
-        result = min(result, self.denon?.maxAllowedSafeVolume ?? self.denon?.volumeMax ?? 98)
-        result = max(result, 0) // self.minimumVolume)
-        result = result.round(nearest: isZone2 ? 1 : 0.5) // zone 2 cannot due half DBs like 33.5
         
-        if self.volumeLastDesiredInPan == result {
-            return
+        if powerBool != false {
+            let coords = gesture.translation(in: nil)
+            let bgView = isZone2 ? self.z2BackgroundView : self.volumeBackgroundView
+            var heightRange = bgView!.bounds.height
+            if self.panSlowly {
+                heightRange *= self.panSlowlyMultiplier
+            }
+            let percentOfFullVolumeRange = (-coords.y / heightRange)
+            drag.offset = Double(percentOfFullVolumeRange) * ((self.denon?.volumeMax ?? 98) - self.minimumVolume)
+            if let volume = drag.volume, self.volumeIsMax(volume) || ((volume-2.0)...volume).contains(self.minimumVolume) {
+                self.impactFeedbackHeavy.impactOccurred()
+            }
+            self.drawDrag(drag)
+            self.sendDrag(drag)
         }
-        self.volumeLastDesiredInPan = result
-        
-        self.denon?.setVolume(result, isZone2: isZone2) { (v, err) in
-            if case .some(.superseded) = err {
-                return // a newer position from this swipe replaced it, and that one updates the bar
-            }
-            if let err = err {
-                if self.denon?.verbose ?? false { DLog("pan setVolume, ERROR: \(err)") }
-            }
-            if let v = v, v != result {
-                DLog("HVC handlePan setVolume: mismatch \(v) != \(result)")
-            }
-            self.volumeLastSetInPan = v
-            self.updateVolume(v, isZone2: isZone2)
+        self.finishDrag(drag)
+    }
+
+    private func beginDrag(isZone2: Bool) {
+        guard let denon = self.denon else { return }
+        self.selectionFeedback.selectionChanged()
+        let drag = VolumeDrag(isZone2: isZone2, shownStart: isZone2 ? denon.zone2Volume : denon.lastVolume, limit: min(denon.maxAllowedSafeVolume, denon.volumeMax))
+        self.drag = drag
+        denon.readVolume { [weak self] (err) in
+            if let err = err { DLog("HVC readVolume ERROR: \(err)") }
+            guard let self = self, drag === self.drag else { return } // another swipe has started since
+            drag.confirm(start: err != nil ? nil : isZone2 ? self.denon?.zone2Volume : self.denon?.lastVolume)
+            self.drawDrag(drag)
+            self.sendDrag(drag)
+            self.finishDrag(drag)
         }
     }
     
@@ -727,11 +887,18 @@ class HomeViewController: UIViewController {
         }
         self.addHEOSDisplayComponents()
         
-        self.heosImageview?.sd_setImage(with: mediaUrl)
-        self.heosTopLabel?.text = artist
-        self.heosBottomLabel?.text = song
+        let nowPlaying = ReceiverSnapshot.NowPlaying(song: song, artist: artist, artURL: mediaUrl)
+        self.nowPlaying = nowPlaying
+        self.show(nowPlaying)
     }
     
+    private func show(_ nowPlaying: ReceiverSnapshot.NowPlaying) {
+        self.heosImageview?.sd_setImage(with: nowPlaying.artURL)
+        self.heosTopLabel?.text = nowPlaying.artist
+        self.heosBottomLabel?.text = nowPlaying.song
+        self.heosStackview?.alpha = 1
+    }
+
     private func addHEOSDisplayComponents() {
         if self.masterBottomConstraintTouched {
             return
@@ -860,7 +1027,7 @@ class HomeViewController: UIViewController {
             progressView.heightAnchor.constraint(equalToConstant: 2),
         ]
         self.heosProgressView = progressView
-        self.updateSongProgress(self.denon?.heosHandler.progress) // may already be known
+        self.songProgressChanged() // may already be known
 
         // label constraints
         constraints += [
@@ -991,15 +1158,31 @@ class HomeViewController: UIViewController {
         self.heosPlayButton?.setImage(self.playPauseImage(playState: playState), for: .normal)
     }
 
+    /// HEOS reports the progress every few seconds. In between, the bar moves along by itself.
+    func songProgressChanged() {
+        self.progressTimer?.invalidate()
+        guard let handler = self.denon?.heosHandler else { return }
+        self.updateSongProgress(handler.progress(at: Date()))
+        guard handler.progress != nil, handler.playState == .play else { return }
+        self.progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
+            guard let self = self, let handler = self.denon?.heosHandler else {
+                timer.invalidate()
+                return
+            }
+            self.updateSongProgress(handler.progress(at: Date()))
+        }
+    }
+
     /// Nil hides the bar: there's no telling how far along a radio station is.
     func updateSongProgress(_ progress: Float?) {
         guard let progressView = self.heosProgressView else { return }
         if let progress = progress {
-            // Glide from one second to the next, but don't sweep across when the bar comes back for another song.
-            progressView.setProgress(progress, animated: progressView.alpha > 0 && progress > progressView.progress)
+            progressView.setProgress(progress, animated: false) // the steps are too small to see
         }
+        let alpha: CGFloat = progress == nil ? 0 : 1
+        guard progressView.alpha != alpha else { return }
         UIView.animate(withDuration: 0.25, delay: 0, options: .beginFromCurrentState) {
-            progressView.alpha = progress == nil ? 0 : 1
+            progressView.alpha = alpha
         }
     }
 
@@ -1037,7 +1220,6 @@ extension HomeViewController : UIGestureRecognizerDelegate {
         
         if gestureRecognizer === self.mainPanGesture || gestureRecognizer == self.z2PanGesture {
             panBeginning = true
-            volumeAtStartOfPan = nil
             self.impactFeedbackHeavy.prepare()
             self.selectionFeedback.prepare()
         }
