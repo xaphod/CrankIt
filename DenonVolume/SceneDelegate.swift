@@ -19,6 +19,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
 
+        AppDelegate.shared.svs.start()
+
         let opens = UserDefaults.standard.integer(forKey: "appDelegate.appOpens") + 1
         UserDefaults.standard.set(opens, forKey: "appDelegate.appOpens")
         if opens == 15, let windowScene = scene as? UIWindowScene {
