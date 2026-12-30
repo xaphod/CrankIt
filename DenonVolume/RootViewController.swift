@@ -9,6 +9,7 @@
 import UIKit
 import SwiftSSDP
 
+/// The first wait before reconnecting, and what the receiver gets to settle after switching a zone off.
 let CONNECTION_DELAY = 0.3
 
 class RootViewController : UIViewController {
@@ -74,7 +75,7 @@ class RootViewController : UIViewController {
         UserDefaults.standard.setValue(nil, forKey: RootViewController.receiversUserDefaultsKey)
     }
     
-    fileprivate func go(skipDelay: Bool = false, demoMode: Bool = false) {
+    fileprivate func go(demoMode: Bool = false) {
         assert(Thread.current.isMainThread)
         if demoMode {
             let denon = DenonController.init(demoMode: true)
@@ -104,17 +105,12 @@ class RootViewController : UIViewController {
         self.initialCheckComplete = true
 
         if self.receivers.count == 1 {
-            // initial delay seems necessary on iO13 / iPhone XS: otherwise ECONNREFUSED after stream state = ready
             self.activityIndicator.isHidden = false
             self.activityIndicator.startAnimating()
-            
-            if skipDelay {
-                self.startWithReceiver(self.receivers[0])
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + CONNECTION_DELAY) { [weak self] in
-                    guard let self = self else { return }
-                    self.startWithReceiver(self.receivers[0])
-                }
+            // Not from inside viewWillAppear, which is no place to push another screen.
+            let receiver = self.receivers[0]
+            DispatchQueue.main.async { [weak self] in
+                self?.startWithReceiver(receiver)
             }
             return
         }
@@ -165,7 +161,7 @@ class RootViewController : UIViewController {
             }))
             if self.receivers.count == 0 {
                 alert.addAction(UIAlertAction.init(title: "Demo mode", style: .default, handler: { (_) in
-                    self.go(skipDelay: true, demoMode: true)
+                    self.go(demoMode: true)
                 }))
             }
             alert.addAction(UIAlertAction.init(title: "Search again", style: .default, handler: { (_) in
