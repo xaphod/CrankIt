@@ -31,6 +31,7 @@
 		22E08FC0245C985500586946 /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E08FBF245C985500586946 /* Colors.swift */; };
 		22E1C6EA2466203B00A16377 /* sweep.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 22E1C6E92466203B00A16377 /* sweep.mp3 */; };
 		23BBCAFFA296F4D66C5B57B5 /* HEOSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EC599D8D3F54AE49339FC8 /* HEOSTests.swift */; };
+		255D4F0B250803D9874B6360 /* SVSVolumeViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0387D28AD3E9B157F6484507 /* SVSVolumeViewTests.swift */; };
 		2C4C6C1746505C42FBD4F984 /* DenonConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4345B003CF208A8E62135DBB /* DenonConnectionTests.swift */; };
 		332B070765DAD9AC6F176CAC /* SVSVolumeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4937FF1AA94B250378255A3E /* SVSVolumeView.swift */; };
 		38C6AA0DA118E27D3FE34AF3 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 7BF70428EB85B32BBA89ADF5 /* FirebaseAnalytics */; };
@@ -62,6 +63,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0387D28AD3E9B157F6484507 /* SVSVolumeViewTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SVSVolumeViewTests.swift; sourceTree = "<group>"; };
 		225D70C12CFCF028004855BE /* DenonHEOSHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DenonHEOSHandler.swift; sourceTree = "<group>"; };
 		225D70E02CFE6720004855BE /* DenonVolume.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DenonVolume.entitlements; sourceTree = "<group>"; };
 		225D70E12CFF60AC004855BE /* AlbumArtViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumArtViewController.swift; sourceTree = "<group>"; };
@@ -207,6 +209,7 @@
 				E6EC599D8D3F54AE49339FC8 /* HEOSTests.swift */,
 				CD6EF9796D8B900674A156A6 /* InputSourceTests.swift */,
 				8678B806C4ED1EA4E95F4C4B /* SVSTests.swift */,
+				0387D28AD3E9B157F6484507 /* SVSVolumeViewTests.swift */,
 			);
 			name = DenonVolumeTests;
 			path = DenonVolumeTests;
@@ -393,6 +396,7 @@
 				23BBCAFFA296F4D66C5B57B5 /* HEOSTests.swift in Sources */,
 				3DE0992C10F13E0E13134784 /* InputSourceTests.swift in Sources */,
 				A5A146588708585D055C3F0E /* SVSTests.swift in Sources */,
+				255D4F0B250803D9874B6360 /* SVSVolumeViewTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

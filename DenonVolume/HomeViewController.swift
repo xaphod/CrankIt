@@ -102,6 +102,15 @@ class HomeViewController: UIViewController {
     
     private var masterBottomConstraintTouched = false
     @IBOutlet weak var masterBottomConstraintForVolumeControls: NSLayoutConstraint?
+    private let heosHeight: CGFloat = 140
+    private var heosBottomConstraint: NSLayoutConstraint?
+
+    // SVS sub
+    private let svsView = SVSVolumeView()
+    private var svsBottomConstraint: NSLayoutConstraint?
+    private var isSVSShown = false
+    private var buttonSpacing: CGFloat = 0
+    private var fittedHeight: CGFloat = 0
     
     @IBOutlet var buttons: [UIButton]!
     @IBOutlet weak var muteButton: UIButton!
@@ -153,6 +162,9 @@ class HomeViewController: UIViewController {
             self.buttonsStackview.spacing = 20
             self.volButtonMed?.removeFromSuperview()
         }
+        
+        self.buttonSpacing = self.buttonsStackview.spacing
+        self.addSVSView()
         
         self.debugLabel.text = ""
         self.mainPanGesture.delegate = self
@@ -216,6 +228,8 @@ class HomeViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(self.appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.volumeChangedByButtons(notification:)), name: .volumeChangedByButton, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.nowPlayingChanged(notification:)), name: .nowPlayingChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.svsChanged), name: .svsChanged, object: nil)
+        self.updateSVS(animated: false)
         Logging.debugLabelAll = false
         //        Logging.debugLabel = self.debugLabel
         UIApplication.shared.isIdleTimerDisabled = true
@@ -226,6 +240,7 @@ class HomeViewController: UIViewController {
     
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        NotificationCenter.default.removeObserver(self, name: .svsChanged, object: nil)
         NotificationCenter.default.removeObserver(self, name: .volumeChangedByButton, object: nil)
         NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -258,6 +273,10 @@ class HomeViewController: UIViewController {
         self.volumeBackgroundView.layer.cornerRadius = VOLUME_CORNER_RADIUS
         self.z2BackgroundView.layer.borderWidth = 4
         self.z2BackgroundView.layer.cornerRadius = 20
+        if self.fittedHeight != self.view.bounds.height {
+            self.fittedHeight = self.view.bounds.height
+            self.fitButtons()
+        }
     }
     
     var didEverResign = false
@@ -717,8 +736,7 @@ class HomeViewController: UIViewController {
             return
         }
         self.masterBottomConstraintTouched = true
-        let height: CGFloat = 140
-        self.masterBottomConstraintForVolumeControls?.constant = height // move up volume controls for now playing view
+        self.updateBottomSpace() // move up volume controls for now playing view
         
         // remove two butons from main/right buttons so the power button isn't right near heos controls
         if UIDevice.current.userInterfaceIdiom != .pad {
@@ -735,11 +753,13 @@ class HomeViewController: UIViewController {
         container.translatesAutoresizingMaskIntoConstraints = false
         self.view.insertSubview(container, belowSubview: self.powerCoverView)
         self.heosStackview = container
+        let bottomConstraint = container.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -8 - self.svsSpace)
+        self.heosBottomConstraint = bottomConstraint
         var constraints = [
             container.leadingAnchor.constraint(equalTo: self.view.leadingAnchor, constant: 8),
-            container.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+            bottomConstraint,
             container.trailingAnchor.constraint(equalTo: self.view.trailingAnchor, constant: -8),
-            container.heightAnchor.constraint(equalToConstant: height - 18)
+            container.heightAnchor.constraint(equalToConstant: self.heosHeight - 18)
         ]
         
         let albumView = UIView.init()
@@ -836,6 +856,86 @@ class HomeViewController: UIViewController {
         NSLayoutConstraint.activate(constraints)
         self.view.setNeedsLayout()
         self.view.layoutIfNeeded()
+        self.fitButtons()
+    }
+    
+    // SVS SUB
+    private var svsSpace: CGFloat { return self.isSVSShown ? SVSVolumeView.height : 0 }
+    
+    private func addSVSView() {
+        self.svsView.translatesAutoresizingMaskIntoConstraints = false
+        self.svsView.alpha = 0
+        self.svsView.isHidden = true
+        self.svsView.onChange = { AppDelegate.shared.svs.setVolume($0) }
+        self.view.insertSubview(self.svsView, belowSubview: self.powerCoverView)
+        let bottom = self.svsView.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: SVSVolumeView.height)
+        self.svsBottomConstraint = bottom
+        NSLayoutConstraint.activate([
+            bottom,
+            self.svsView.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            self.svsView.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+        ])
+    }
+    
+    @objc private func svsChanged() {
+        self.updateSVS(animated: true)
+    }
+    
+    /// Shows the sub's volume, sliding its controls in or out when it has connected or disconnected.
+    private func updateSVS(animated: Bool) {
+        let volume = AppDelegate.shared.svs.volume
+        if let volume = volume {
+            self.svsView.update(volume: volume, animated: animated && self.isSVSShown)
+        }
+        let show = volume != nil
+        guard show != self.isSVSShown else { return }
+        
+        self.view.layoutIfNeeded()
+        self.isSVSShown = show
+        self.svsView.isHidden = false
+        self.svsView.isUserInteractionEnabled = show
+        self.svsBottomConstraint?.constant = show ? 0 : SVSVolumeView.height
+        self.heosBottomConstraint?.constant = -8 - self.svsSpace
+        self.updateBottomSpace()
+        self.fitButtons()
+        UIView.animate(withDuration: animated ? 0.35 : 0, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState], animations: {
+            self.svsView.alpha = show ? 1 : 0
+            self.view.layoutIfNeeded()
+        }, completion: { _ in
+            self.svsView.isHidden = !self.isSVSShown
+        })
+    }
+    
+    /// Makes room under the volume bars for what's shown there. The bars get shorter but keep their range, so what
+    /// fills them shrinks along.
+    private func updateBottomSpace() {
+        guard let constraint = self.masterBottomConstraintForVolumeControls else { return }
+        let space = (self.masterBottomConstraintTouched ? self.heosHeight : 18) + self.svsSpace
+        let oldHeight = self.volumeBackgroundView.bounds.height
+        let newHeight = oldHeight + constraint.constant - space
+        constraint.constant = space
+        guard oldHeight > 0, newHeight > 0 else { return }
+        [self.volumeHeightConstraint, self.z2VolumeHeightConstraint].forEach { $0?.constant *= newHeight / oldHeight }
+    }
+    
+    /// Keeps the buttons on the right clear of the sub's controls: closer together if need be, and on the smallest
+    /// phones without the high preset.
+    private func fitButtons() {
+        self.volButtonHigh.isHidden = false
+        guard self.isSVSShown else {
+            self.buttonsStackview.spacing = self.buttonSpacing
+            return
+        }
+        let bottomSpace = self.svsSpace + (self.heosStackview != nil && UIDevice.current.userInterfaceIdiom != .pad ? self.heosHeight : 0)
+        let available = self.view.safeAreaLayoutGuide.layoutFrame.maxY - bottomSpace - self.buttonsStackview.frame.minY
+        let spacing = { () -> CGFloat in
+            let heights = self.buttonsStackview.arrangedSubviews.filter { !$0.isHidden }.map { $0.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height }
+            return (available - heights.reduce(0, +)) / CGFloat(max(heights.count - 1, 1))
+        }
+        if spacing() < 4 {
+            self.volButtonHigh.isHidden = true
+        }
+        self.buttonsStackview.spacing = max(4, min(self.buttonSpacing, spacing().rounded(.down)))
     }
     
     @objc func prevButtonPressed(_ sender: UIButton) {
@@ -878,6 +978,9 @@ class HomeViewController: UIViewController {
 
 extension HomeViewController : UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if let touched = touch.view, touched.isDescendant(of: self.svsView) {
+            return false // or moving the sub's slider would move the receiver's volume too
+        }
         let view = gestureRecognizer.view
         let loc = touch.location(in: view)
         let subview = view?.hitTest(loc, with: nil)
