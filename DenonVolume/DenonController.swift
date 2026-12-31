@@ -155,6 +155,15 @@ class DenonController {
     private var isRereadingMuteState = false
     /// The state of a new connection is being read: what's still unknown is on its way.
     private(set) var isLoadingState = false
+    /// The state has been read before, on this connection or an earlier one.
+    private(set) var hasLoadedState = false
+    private var isMainVolumeCurrent = false
+    private var isZone2VolumeCurrent = false
+    /// Whether the receiver has reported the zone's volume on this connection. If not, the last known one may be
+    /// long out of date, and no volume to set may be worked out from it.
+    func isVolumeCurrent(isZone2: Bool) -> Bool {
+        return self.demoMode || (isZone2 ? self.isZone2VolumeCurrent : self.isMainVolumeCurrent)
+    }
     private var connectStarted = Date.distantPast
     private var enteredForeground = Date.distantPast
     /// Tells when the network comes back. Only for real connections.
@@ -229,6 +238,8 @@ class DenonController {
         self.connectionGeneration += 1
         self.connectStarted = Date()
         self.isLoadingState = false
+        self.isMainVolumeCurrent = false
+        self.isZone2VolumeCurrent = false
         if self.isConnected {
             self.isConnected = false
             self.hvc?.connectionStateChanged(isConnected: false)
@@ -374,6 +385,8 @@ class DenonController {
         self.connection = nil
         self.isConnected = false
         self.isLoadingState = false
+        self.isMainVolumeCurrent = false
+        self.isZone2VolumeCurrent = false
         self.hvc?.connectionStateChanged(isConnected: false)
         self.scheduleReconnect()
     }
@@ -419,6 +432,7 @@ class DenonController {
                 guard attempt < 3 else {
                     DLog("DC loadInitialState: no power state after \(attempt) attempts")
                     self.isLoadingState = false
+                    self.hvc?.stateLoadingFailed()
                     return
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -439,6 +453,7 @@ class DenonController {
                 guard let self = self, generation == self.connectionGeneration else { return }
                 guard let state = state else {
                     self.isLoadingState = false
+                    self.hvc?.stateLoadingFailed()
                     return
                 }
                 self.initialStateLoaded(state)
@@ -450,6 +465,7 @@ class DenonController {
         // Only now do we know the connection really works, so only now reset the backoff. A receiver that accepts
         // and then hangs up straight away must not be retried in a tight loop.
         self.reconnectAttempt = 0
+        self.hasLoadedState = true
         self.hvc?.connectionStateChanged(isConnected: true)
         self.hvc?.initialStateLoaded(state)
     }
@@ -645,6 +661,10 @@ class DenonController {
             self.issueCommand(isZone2 ? "Z2OFF" : "ZMOFF", responseLineRegex: isZone2 ? #"Z2OFF.*"# :  #"ZMOFF.*"#, timeoutBlock: {
                 completionBlock?(nil)
             }) { (str, error) in
+                guard str != nil else {
+                    completionBlock?(nil) // not sent: it's still on
+                    return
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + CONNECTION_DELAY) { [weak self] in
                     guard let self = self else { return }
                     if isZone2 {
@@ -739,6 +759,20 @@ class DenonController {
         }
     }
 
+    /// Asks the receiver for a zone's volume. Gives what it answered, never a remembered value.
+    func readVolume(isZone2: Bool, _ completionBlock: @escaping (Double?) -> Void) {
+        guard !self.demoMode else {
+            completionBlock(isZone2 ? self.zone2Volume : self.lastVolume)
+            return
+        }
+        // Z2? answers with zone 2's power and source first
+        self.issueCommand(isZone2 ? "Z2?" : "MV?", responseLineRegex: isZone2 ? "Z2[0-9]{2,3}" : #"MV(?!MAX).*"#, timeoutBlock: {
+            completionBlock(nil)
+        }) { [weak self] (str, _) in
+            completionBlock(str.flatMap { self?.volumeFromString($0) })
+        }
+    }
+
     // VOLUME: "80" is 0dB
     func readVolume(_ completionBlock: CommandNoResponseBlock = nil) {
         guard !self.demoMode else {
@@ -792,8 +826,8 @@ class DenonController {
         let volumeBool = isZone2 ? self.zone2Volume : self.lastVolume
         if let lastVolume = volumeBool, lastVolume == volumeDouble {
             DLog("DC setVolume(\(volumeDouble)) - no change, doing a read instead")
-            self.readVolume() { (err) in
-                completionBlock?(isZone2 ? self.zone2Volume : self.lastVolume, err)
+            self.readVolume(isZone2: isZone2) { (volume) in
+                completionBlock?(volume, volume == nil ? .tryAgain : nil)
             }
             return
         }
@@ -975,6 +1009,7 @@ class DenonController {
             if let vol = self.volumeFromString(line) {
                 DispatchQueue.main.async {
                     self.zone2Volume = vol
+                    self.isZone2VolumeCurrent = true
                     self.hvc?.updateVolume(vol, isZone2: true)
                 }
                 return true
@@ -1023,6 +1058,7 @@ class DenonController {
             DispatchQueue.main.async {
                 let vol = self.volumeFromString(line)
                 self.lastVolume = vol
+                self.isMainVolumeCurrent = vol != nil
                 self.hvc?.updateVolume(vol, isZone2: false)
             }
             return true
