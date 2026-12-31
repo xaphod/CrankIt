@@ -89,6 +89,7 @@ class SVSController: NSObject {
     /// Asks for permission to use Bluetooth if the user hasn't been asked yet, then starts looking for a sub.
     func start() {
         guard self.central == nil else { return }
+        self.isInBackground = UIApplication.shared.applicationState == .background // this runs a moment after launch
         NotificationCenter.default.addObserver(self, selector: #selector(self.didEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.willEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         // No "turn on Bluetooth" alert: most people using this app don't have an SVS sub.
@@ -363,6 +364,13 @@ extension SVSController: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard peripheral === self.peripheral else { return }
+        guard self.isLinked else {
+            // About the connection before this one, which we canceled: this one isn't up yet, and if it can't be made
+            // that's reported as a failure to connect. Asking again does no harm if it's still being made.
+            DLog("SVS: the previous connection is gone")
+            central.connect(peripheral)
+            return
+        }
         self.fail("disconnected: \(String(describing: error))")
     }
 }
