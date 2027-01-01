@@ -185,6 +185,90 @@ final class VolumeDragTests: XCTestCase {
         self.stop(controller)
     }
 
+    func testAZone2SwipeStartsAtZone2sRealVolume() throws {
+        let receiver = FakeReceiver()
+        let (controller, sent) = try self.startApp(receiver: receiver)
+        self.waitUntil("loaded") { self.isLoaded }
+        XCTAssertEqual(AppDelegate.shared.denon?.zone2Volume, 40)
+        receiver.update { $0.zone2Volume = 15 } // the app still thinks it's 40
+        let before = sent().count
+
+        let pan = FakePan()
+        controller.z2PanGesture = pan
+        controller.panBeginning = true
+        controller.handlePanGesture(pan)
+        pan.y = -controller.z2BackgroundView.bounds.height * 0.05
+        pan.fakeState = .ended
+        controller.handlePanGesture(pan)
+
+        self.waitUntil("volume set") { receiver.snapshot.zone2Volume > 15 }
+        self.spin(0.1)
+        XCTAssertLessThan(receiver.snapshot.zone2Volume, 21)
+        XCTAssertEqual(sent().dropFirst(before).first, "Z2?")
+        XCTAssertEqual(receiver.snapshot.mainVolume, 45)
+        self.stop(controller)
+    }
+
+    func testAZonesVolumeOnlyCountsAsCurrentOnceReportedOnThisConnection() throws {
+        let receiver = FakeReceiver()
+        receiver.update { $0.ignoredCommands = ["Z2?"] }
+        let (controller, _) = try self.startApp(receiver: receiver)
+        let denon = try XCTUnwrap(AppDelegate.shared.denon)
+        XCTAssertFalse(denon.isVolumeCurrent(isZone2: false))
+        self.waitUntil("loaded") { self.isLoaded }
+        XCTAssertTrue(denon.isVolumeCurrent(isZone2: false))
+        XCTAssertFalse(denon.isVolumeCurrent(isZone2: true))
+        denon.connect()
+        XCTAssertFalse(denon.isVolumeCurrent(isZone2: false))
+        self.stop(controller)
+    }
+
+    func testPowerOffThatCouldNotBeSentLeavesItOn() throws {
+        let (controller, _) = try self.startApp(receiver: FakeReceiver())
+        self.waitUntil("loaded") { self.isLoaded }
+        let denon = try XCTUnwrap(AppDelegate.shared.denon)
+        denon.disconnect()
+        denon.canReconnect = false
+        var answers = 0
+        denon.togglePowerState(isZone2: false) { state in
+            XCTAssertNil(state)
+            answers += 1
+        }
+        self.spin(CONNECTION_DELAY + 0.2)
+        XCTAssertEqual(answers, 1)
+        XCTAssertEqual(denon.lastPower, true)
+        self.stop(controller)
+    }
+
+    func testThePowerCoverStaysDuringAReconnectInStandby() throws {
+        let receiver = FakeReceiver()
+        receiver.update { $0.mainPower = false; $0.ignoredCommands = ["Z2?"] } // no zone 2
+        let (controller, _) = try self.startApp(receiver: receiver)
+        self.waitUntil("power cover") { !controller.powerCoverView.isHidden && self.isLoaded }
+        var wasUncovered = false
+        let observation = controller.powerCoverView.observe(\.isHidden, options: [.new]) { _, change in
+            if change.newValue == true { wasUncovered = true }
+        }
+        defer { observation.invalidate() }
+        AppDelegate.shared.denon?.connect()
+        self.waitUntil("loading again") { AppDelegate.shared.denon?.isLoadingState == true }
+        self.waitUntil("loaded again") { self.isLoaded }
+        XCTAssertFalse(wasUncovered)
+        self.stop(controller)
+    }
+
+    func testTheLastKnownStateGoesAwayWhenTheReceiverDoesNotAnswerEverything() throws {
+        ReceiverSnapshot(host: "192.0.2.1", volume: 60, isMuted: false, volumeMax: 98, source: "NET").save()
+        let receiver = FakeReceiver()
+        receiver.update { $0.ignoredCommands = ["SI?"] }
+        let (controller, _) = try self.startApp(receiver: receiver)
+        XCTAssertLessThan(controller.volumeLabel.alpha, 1)
+        self.waitUntil("given up", timeout: 8) { controller.volumeLabel.alpha == 1 }
+        XCTAssertTrue(controller.volumeLabel.text?.contains("-35.0 dB") == true, "what the receiver did answer")
+        XCTAssertEqual(controller.sourcesButton.title(for: .normal), "__")
+        self.stop(controller)
+    }
+
     private var isLoaded: Bool {
         return AppDelegate.shared.denon?.lastPower != nil && AppDelegate.shared.denon?.isLoadingState == false
     }

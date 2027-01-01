@@ -10,7 +10,7 @@ import UIKit
 
 extension HomeViewController {
     func openAlertSettings(sender: UIView) {
-        let alert = UIAlertController.init(title: "Crank It", message: "This list scrolls up and down eh?", preferredStyle: .actionSheet)
+        let alert = UIAlertController.init(title: "Crank It", message: "\(versionBuildString) build \(buildNumberString)", preferredStyle: .actionSheet)
         alert.popoverPresentationController?.sourceView = sender.superview
         alert.popoverPresentationController?.sourceRect = sender.frame
         alert.addAction(UIAlertAction.init(title: "Cancel", style: .cancel, handler: nil))

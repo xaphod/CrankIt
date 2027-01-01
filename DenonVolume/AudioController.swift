@@ -60,6 +60,14 @@ class AudioController {
             }
             self.lastVolumeButtonPress = Date.init()
 
+            // Without knowing how loud the zone is, the phone's own level could make it a lot louder.
+            let isZone2 = AppDelegate.shared.zone == 2
+            guard denon.isVolumeCurrent(isZone2: isZone2), denon.volumeBetween0and1(isZone2: isZone2) != nil else {
+                DLog("AudioController: volume not known yet, reading it instead")
+                denon.readVolume(isZone2: isZone2) { _ in }
+                return
+            }
+
             // The zone the buttons control: comparing with the main zone's volume made zone 2 jump to it.
             if let lastVolume = denon.volumeBetween0and1(isZone2: AppDelegate.shared.zone == 2), abs(lastVolume - Double(av.outputVolume)) > 0.15 {
                 var nextVal = Float(lastVolume)

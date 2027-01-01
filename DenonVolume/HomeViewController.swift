@@ -234,6 +234,7 @@ class HomeViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         NotificationCenter.default.addObserver(self, selector: #selector(self.appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.volumeChangedByButtons(notification:)), name: .volumeChangedByButton, object: nil)
@@ -257,6 +258,7 @@ class HomeViewController: UIViewController {
         self.progressTimer?.invalidate()
         self.drag = nil
         NotificationCenter.default.removeObserver(self, name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: .svsChanged, object: nil)
         NotificationCenter.default.removeObserver(self, name: .volumeChangedByButton, object: nil)
         NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
@@ -304,9 +306,18 @@ class HomeViewController: UIViewController {
     }
     
     var didEverResign = false
+    private var isInBackground = false
+    /// Playing silence keeps the app running in the background: don't animate what nobody sees.
+    @objc fileprivate func appDidEnterBackground() {
+        self.isInBackground = true
+        self.progressTimer?.invalidate()
+    }
+
     private var didCheckConnection = false
     /// Comes well before becoming active, which waits for the animation.
     @objc fileprivate func appWillEnterForeground() {
+        self.isInBackground = false
+        self.songProgressChanged()
         self.didCheckConnection = true
         self.denon?.applicationDidBecomeActive()
     }
@@ -383,6 +394,37 @@ class HomeViewController: UIViewController {
         if !AppDelegate.isRunningUnitTests {
             AppDelegate.shared.svs.start()
         }
+    }
+
+    /// The receiver is connected, but didn't answer everything. Show what is known, and nothing from last time.
+    func stateLoadingFailed() {
+        guard let dc = self.denon, self.snapshot != nil else {
+            self.updatePowerCoverView()
+            return
+        }
+        self.endSnapshot()
+        self.setColors()
+        if dc.lastVolume == nil {
+            self.volumeLabel.text = "__"
+            self.setBar(to: self.minimumVolume, volumeMax: dc.volumeMax, isZone2: false)
+        }
+        if dc.zone2Volume == nil {
+            self.z2VolumeLabel.text = "__"
+            self.setBar(to: self.minimumVolume, volumeMax: dc.volumeMax, isZone2: true)
+        }
+        if dc.lastSource == nil {
+            self.sourcesButton.setTitle("__", for: .normal)
+        }
+        self.updateSurroundMode()
+        if let muted = dc.lastMute {
+            self.updateMuteState(muteState: muted, isZone2: false)
+        }
+        if let muted = dc.zone2Mute {
+            self.updateMuteState(muteState: muted, isZone2: true)
+        }
+        self.updateVolume(nil, isZone2: false)
+        self.updateVolume(nil, isZone2: true)
+        self.updatePowerCoverView()
     }
 
     // LAST KNOWN STATE
@@ -617,8 +659,8 @@ class HomeViewController: UIViewController {
     
     private func updatePowerCoverView() {
         guard let dc = self.denon else { return }
-        // Only when it's known to be off, not while we're still asking.
-        self.powerCoverView.isHidden = dc.lastPower != false || dc.zone2Power == true || dc.isLoadingState
+        // Only when it's known to be off, not while we're still asking for the first time.
+        self.powerCoverView.isHidden = dc.lastPower != false || dc.zone2Power == true || (dc.isLoadingState && !dc.hasLoadedState)
     }
     
     @IBAction func limitButtonPressed(_ sender: Any) {
@@ -838,10 +880,9 @@ class HomeViewController: UIViewController {
         self.selectionFeedback.selectionChanged()
         let drag = VolumeDrag(isZone2: isZone2, shownStart: isZone2 ? denon.zone2Volume : denon.lastVolume, limit: min(denon.maxAllowedSafeVolume, denon.volumeMax))
         self.drag = drag
-        denon.readVolume { [weak self] (err) in
-            if let err = err { DLog("HVC readVolume ERROR: \(err)") }
+        denon.readVolume(isZone2: isZone2) { [weak self] (volume) in
             guard let self = self, drag === self.drag else { return } // another swipe has started since
-            drag.confirm(start: err != nil ? nil : isZone2 ? self.denon?.zone2Volume : self.denon?.lastVolume)
+            drag.confirm(start: volume)
             self.drawDrag(drag)
             self.sendDrag(drag)
             self.finishDrag(drag)
@@ -1167,7 +1208,7 @@ class HomeViewController: UIViewController {
         self.progressTimer?.invalidate()
         guard let handler = self.denon?.heosHandler else { return }
         self.updateSongProgress(handler.progress(at: Date()))
-        guard handler.progress != nil, handler.playState == .play else { return }
+        guard handler.progress != nil, handler.playState == .play, !self.isInBackground else { return }
         self.progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             guard let self = self, let handler = self.denon?.heosHandler else {
                 timer.invalidate()
